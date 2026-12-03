@@ -42,6 +42,18 @@ public class VehicleBodyAssetHistory {
     private VehicleBodyState stateCode;
     private VehicleBodyAssetRole assetRole;
     private Integer sortOrder;
+    /**
+     * 快照时刻适用选装条件规范化 JSON 数组（MDM-DSN-CR-043 §11.2）
+     */
+    private String appliesToOptionCodes;
+    /**
+     * 快照时刻适用选装条件摘要
+     */
+    private String appliesToHash;
+    /**
+     * 快照时刻适用选装条件码数量
+     */
+    private Integer appliesToCount;
 
     private String currentObjectId;
     private String currentObjectKey;

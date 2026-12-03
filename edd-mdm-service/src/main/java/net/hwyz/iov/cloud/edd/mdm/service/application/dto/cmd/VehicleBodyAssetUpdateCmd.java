@@ -45,6 +45,10 @@ public class VehicleBodyAssetUpdateCmd {
      */
     private Integer sortOrder;
     /**
+     * 适用外饰选装 Option Code 集合；null 表示不修改，空集合表示清空（MDM-DSN-CR-043 §11.6）
+     */
+    private java.util.List<String> appliesToOptionCodes;
+    /**
      * 可选声明宽度
      */
     private Integer width;

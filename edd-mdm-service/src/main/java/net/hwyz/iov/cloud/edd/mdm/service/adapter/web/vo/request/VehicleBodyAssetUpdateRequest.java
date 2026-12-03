@@ -23,6 +23,10 @@ public class VehicleBodyAssetUpdateRequest {
     private String stateCode;
     private String assetRole;
     private Integer sortOrder;
+    /**
+     * 适用外饰选装 Option Code 集合；null 不修改，空数组清空（MDM-DSN-CR-043 §11.6）
+     */
+    private java.util.List<String> appliesToOptionCodes;
     private Integer width;
     private Integer height;
     private String description;

@@ -23,6 +23,10 @@ public class VehicleBodyAssetUploadRequest {
     private String stateCode;
     private String assetRole;
     private Integer sortOrder;
+    /**
+     * 适用外饰选装 Option Code 集合（仅 OVERLAY，MDM-DSN-CR-043 §11.6）
+     */
+    private java.util.List<String> appliesToOptionCodes;
     private String originalFilename;
     private String contentType;
     private Long sizeBytes;

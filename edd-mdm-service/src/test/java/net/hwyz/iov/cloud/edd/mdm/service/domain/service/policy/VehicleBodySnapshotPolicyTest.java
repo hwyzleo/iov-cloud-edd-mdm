@@ -66,6 +66,25 @@ class VehicleBodySnapshotPolicyTest {
         assertFalse(policy.requireSafeRelativePath("assets/1-1.jpg").contains(".."));
     }
 
+    @Test
+    @DisplayName("适用选装条件参与快照摘要：条件变化产生新版本，无条件时保持 CR-042 摘要不变")
+    void snapshotHashIncludesAppliesToHash() {
+        VehicleBodyAsset base = asset(1L, 2, "OBJ-1", "ETAG-1");
+        VehicleBodyAsset withBlack = asset(1L, 2, "OBJ-1", "ETAG-1");
+        withBlack.setAppliesToOptionCodes("[\"OC_EXT_WHEEL_BLACK\"]");
+        withBlack.setAppliesToHash("hash-black");
+        VehicleBodyAsset withSilver = asset(1L, 2, "OBJ-1", "ETAG-1");
+        withSilver.setAppliesToOptionCodes("[\"OC_EXT_WHEEL_SILVER\"]");
+        withSilver.setAppliesToHash("hash-silver");
+
+        String legacy = policy.snapshotHash(List.of(base));
+        assertEquals(VehicleBodyDimensions.sha256Hex("1|2|OBJ-1|ETAG-1\n"), legacy,
+                "无条件层的快照清单格式必须与 CR-042 完全一致");
+        assertNotEquals(legacy, policy.snapshotHash(List.of(withBlack)));
+        assertNotEquals(policy.snapshotHash(List.of(withBlack)), policy.snapshotHash(List.of(withSilver)),
+                "仅条件不同也必须产生新的 snapshotHash");
+    }
+
     private VehicleBodyAsset asset(Long id, int version, String objectId, String etag) {
         VehicleBodyDimensions dimensions = VehicleBodyDimensions.of("MODEL_A", null, "OC_EXT_BODY_COLOR_BLACK",
                 VehicleBodyViewCode.MAIN, VehicleBodyState.NORMAL, VehicleBodyAssetRole.FULL_IMAGE, 0);

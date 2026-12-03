@@ -8,11 +8,14 @@ import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyAs
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyDimensions;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyImageObject;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyImageUploadTicket;
+import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyOverlayCondition;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyState;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyUploadStatus;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyViewCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -195,6 +198,49 @@ class VehicleBodyAssetTest {
         asset.activate(OPERATOR);
         assertEquals(version, asset.getVersion());
         assertEquals(VehicleBodyAssetStatus.ACTIVE, asset.getStatus());
+    }
+
+    @Test
+    @DisplayName("创建草稿固化适用选装条件 JSON/摘要/数量，维度摘要包含条件")
+    void createDraftStoresOverlayCondition() {
+        VehicleBodyOverlayCondition condition = VehicleBodyOverlayCondition.of(List.of("OC_EXT_WHEEL_BLACK"), 5);
+        VehicleBodyDimensions conditioned = VehicleBodyDimensions.of("MODEL_A", null, null,
+                VehicleBodyViewCode.MAIN, VehicleBodyState.HOOD_OPEN, VehicleBodyAssetRole.OVERLAY, 1, condition);
+        VehicleBodyAsset asset = VehicleBodyAsset.createDraft(conditioned, "overlay.png", "image/png", 512L,
+                null, null, null, OPERATOR);
+
+        assertEquals(condition.getJson(), asset.getAppliesToOptionCodes());
+        assertEquals(condition.getHash(), asset.getAppliesToHash());
+        assertEquals(1, asset.getAppliesToCount());
+        assertEquals(conditioned.hash(), asset.getDimensionHash());
+        assertEquals(List.of("OC_EXT_WHEEL_BLACK"), asset.overlayCondition().getOptionCodes());
+        assertEquals(List.of("OC_EXT_WHEEL_BLACK"), asset.dimensions().getAppliesToOptionCodes());
+    }
+
+    @Test
+    @DisplayName("修改元数据可替换或清空适用条件并重算维度摘要")
+    void modifyMetadataUpdatesOverlayCondition() {
+        VehicleBodyOverlayCondition black = VehicleBodyOverlayCondition.of(List.of("OC_EXT_WHEEL_BLACK"), 5);
+        VehicleBodyDimensions conditioned = VehicleBodyDimensions.of("MODEL_A", null, null,
+                VehicleBodyViewCode.MAIN, VehicleBodyState.HOOD_OPEN, VehicleBodyAssetRole.OVERLAY, 1, black);
+        VehicleBodyAsset asset = VehicleBodyAsset.createDraft(conditioned, "overlay.png", "image/png", 512L,
+                null, null, null, OPERATOR);
+        String blackHash = asset.getDimensionHash();
+
+        VehicleBodyDimensions silverDimensions = VehicleBodyDimensions.of("MODEL_A", null, null,
+                VehicleBodyViewCode.MAIN, VehicleBodyState.HOOD_OPEN, VehicleBodyAssetRole.OVERLAY, 1,
+                VehicleBodyOverlayCondition.of(List.of("OC_EXT_WHEEL_SILVER"), 5));
+        asset.modifyMetadata(silverDimensions, null, null, null, OPERATOR);
+        assertEquals("OC_EXT_WHEEL_SILVER", asset.overlayCondition().getOptionCodes().get(0));
+        assertFalse(blackHash.equals(asset.getDimensionHash()), "条件变化必须改变维度摘要");
+
+        VehicleBodyDimensions cleared = VehicleBodyDimensions.of("MODEL_A", null, null,
+                VehicleBodyViewCode.MAIN, VehicleBodyState.HOOD_OPEN, VehicleBodyAssetRole.OVERLAY, 1);
+        asset.modifyMetadata(cleared, null, null, null, OPERATOR);
+        assertNull(asset.getAppliesToOptionCodes());
+        assertNull(asset.getAppliesToHash());
+        assertEquals(0, asset.getAppliesToCount());
+        assertEquals(cleared.hash(), asset.getDimensionHash());
     }
 
     private VehicleBodyAsset draft() {

@@ -10,7 +10,8 @@ import java.util.List;
 /**
  * 车型车体图资源包快照与包内路径策略（Product 子域，MDM-DSN-CR-042 §3.5、F32）
  * <p>
- * snapshotHash 对排序后的 assetId + version + currentObjectId + currentEtag 规范化清单计算 SHA-256；
+ * snapshotHash 对排序后的 assetId + version + currentObjectId + currentEtag（有适用选装条件时追加 appliesToHash）
+ * 规范化清单计算 SHA-256；
  * packagePath 一律使用 assets/{assetId}-{assetVersion}.{verifiedExt} 的系统生成安全相对路径，
  * 原始文件名、绝对路径、..、反斜杠与控制字符不得进入包内路径。
  *
@@ -39,7 +40,11 @@ public class VehicleBodySnapshotPolicy {
             builder.append(asset.getId()).append('|')
                     .append(asset.getVersion()).append('|')
                     .append(nullToEmpty(asset.getCurrentObjectId())).append('|')
-                    .append(nullToEmpty(asset.getCurrentEtag())).append('\n');
+                    .append(nullToEmpty(asset.getCurrentEtag()));
+            if (asset.getAppliesToHash() != null) {
+                builder.append('|').append(asset.getAppliesToHash());
+            }
+            builder.append('\n');
         }
         return VehicleBodyDimensions.sha256Hex(builder.toString());
     }

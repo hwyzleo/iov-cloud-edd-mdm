@@ -77,6 +77,10 @@ public class VehicleBodyAssetHistoryDto {
      */
     private Integer sortOrder;
     /**
+     * 快照时刻适用外饰选装条件 Option Code（升序，无条件为空列表）
+     */
+    private java.util.List<String> appliesToOptionCodes;
+    /**
      * 当前对象标识
      */
     private String currentObjectId;

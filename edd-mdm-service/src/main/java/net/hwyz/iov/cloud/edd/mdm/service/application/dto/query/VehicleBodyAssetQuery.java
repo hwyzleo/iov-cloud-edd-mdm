@@ -48,5 +48,9 @@ public class VehicleBodyAssetQuery {
      * 生命周期状态
      */
     private String status;
+    /**
+     * 适用选装 Option Code 筛选（命中条件数组），MDM-DSN-CR-043 §11.6
+     */
+    private String optionCode;
 
 }

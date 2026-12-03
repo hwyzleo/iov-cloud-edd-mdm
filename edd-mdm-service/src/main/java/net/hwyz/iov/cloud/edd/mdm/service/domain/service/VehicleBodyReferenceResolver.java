@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyColorOptionInvalidException;
 import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyColorUnresolvedException;
 import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyModelVariantInvalidException;
+import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyOverlayConditionInvalidException;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.aggregate.Configuration;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.aggregate.Model;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.aggregate.OptionCode;
@@ -19,16 +20,22 @@ import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.ConfigurationReposit
 import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.ModelRepository;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.OptionCodeRepository;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.VariantRepository;
+import net.hwyz.iov.cloud.edd.mdm.service.infrastructure.config.VehicleBodyOverlayProperties;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * 车型车体图引用解析领域服务（Product 子域，MDM-DSN-CR-042 §3.3、F31）
+ * 车型车体图引用解析领域服务（Product 子域，MDM-DSN-CR-042 §3.3、F31；MDM-DSN-CR-043 §11.3）
  * <p>
  * 输入二选一：configurationCode，或 modelCode + bodyColorOptionCode（+ 可选 variantCode）。
  * Configuration 路径：Configuration → Variant → Model，并从 Configuration 的 Option Code 绑定中取得
  * optionFamilyCode=OF_EXT_BODY_COLOR 的唯一有效值。禁止从名称、VIN 或文件名推断。
+ * 另提供 OVERLAY 适用选装条件的引用校验：Option Code 必须存在、ACTIVE 且选项族在可配置白名单内。
  *
  * @author hwyz_leo
  */
@@ -47,6 +54,7 @@ public class VehicleBodyReferenceResolver {
     private final OptionCodeRepository optionCodeRepository;
     private final ConfigurationRepository configurationRepository;
     private final ConfigurationOptionCodeBindingRepository configurationOptionCodeBindingRepository;
+    private final VehicleBodyOverlayProperties vehicleBodyOverlayProperties;
 
     /**
      * 按 Configuration 解析车型、版本与车身颜色。
@@ -155,6 +163,44 @@ public class VehicleBodyReferenceResolver {
             throw new VehicleBodyColorOptionInvalidException(
                     "Option Code " + bodyColorOptionCode + " 不属于 " + BODY_COLOR_OPTION_FAMILY
                             + "，实际: " + optionCode.getOptionFamilyCode());
+        }
+    }
+
+    /**
+     * 校验 OVERLAY 适用选装条件中的 Option Code 引用（MDM-DSN-CR-043 §11.3）。
+     * <p>
+     * 条件码必须存在、为 ACTIVE 且属于允许的外饰选项族白名单；任一不满足返回 812157。
+     *
+     * @param optionCodes 条件码集合，可为空
+     */
+    public void validateOverlayConditions(Collection<String> optionCodes) {
+        if (optionCodes == null || optionCodes.isEmpty()) {
+            return;
+        }
+        Map<String, OptionCode> byCode = new LinkedHashMap<>();
+        for (OptionCode optionCode : optionCodeRepository.findByCodes(new ArrayList<>(optionCodes))) {
+            byCode.put(optionCode.getCode(), optionCode);
+        }
+        List<String> missing = new ArrayList<>();
+        List<String> inactive = new ArrayList<>();
+        List<String> notAllowed = new ArrayList<>();
+        for (String code : optionCodes) {
+            if (code == null || code.isBlank()) {
+                continue;
+            }
+            OptionCode optionCode = byCode.get(code.trim());
+            if (optionCode == null) {
+                missing.add(code);
+            } else if (optionCode.getStatus() != OptionCodeStatus.ACTIVE) {
+                inactive.add(code + "(" + optionCode.getStatus() + ")");
+            } else if (!vehicleBodyOverlayProperties.isAllowedOptionFamily(optionCode.getOptionFamilyCode())) {
+                notAllowed.add(code + "(" + optionCode.getOptionFamilyCode() + ")");
+            }
+        }
+        if (!missing.isEmpty() || !inactive.isEmpty() || !notAllowed.isEmpty()) {
+            throw new VehicleBodyOverlayConditionInvalidException(
+                    "不存在=" + missing + ", 非ACTIVE=" + inactive + ", 非允许外饰族=" + notAllowed
+                            + ", 允许族=" + vehicleBodyOverlayProperties.getAllowedOptionFamilies());
         }
     }
 

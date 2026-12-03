@@ -16,7 +16,9 @@ import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyAssetDimen
 import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyAssetStateInvalidException;
 import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyColorOptionInvalidException;
 import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyOssUnavailableException;
+import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyOverlayConditionInvalidException;
 import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyReferenceExistsException;
+import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyOverlayCondition;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyPackageStatus;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.VehicleBodyAssetRepository;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.service.ProductDomainService;
@@ -29,6 +31,7 @@ import net.hwyz.iov.cloud.edd.mdm.service.infrastructure.persistence.mapper.Mode
 import net.hwyz.iov.cloud.edd.mdm.service.infrastructure.persistence.mapper.OptionCodeMapper;
 import net.hwyz.iov.cloud.edd.mdm.service.infrastructure.persistence.mapper.OptionFamilyMapper;
 import net.hwyz.iov.cloud.edd.mdm.service.infrastructure.persistence.mapper.VariantMapper;
+import net.hwyz.iov.cloud.edd.mdm.service.infrastructure.persistence.mapper.VehicleBodyAssetHistoryMapper;
 import net.hwyz.iov.cloud.edd.mdm.service.infrastructure.persistence.mapper.VehicleBodyAssetMapper;
 import net.hwyz.iov.cloud.edd.mdm.service.infrastructure.persistence.mapper.VehicleBodyPackageItemMapper;
 import net.hwyz.iov.cloud.edd.mdm.service.infrastructure.persistence.mapper.VehicleBodyPackageMapper;
@@ -37,6 +40,7 @@ import net.hwyz.iov.cloud.edd.mdm.service.infrastructure.persistence.po.ModelPo;
 import net.hwyz.iov.cloud.edd.mdm.service.infrastructure.persistence.po.OptionCodePo;
 import net.hwyz.iov.cloud.edd.mdm.service.infrastructure.persistence.po.OptionFamilyPo;
 import net.hwyz.iov.cloud.edd.mdm.service.infrastructure.persistence.po.VariantPo;
+import net.hwyz.iov.cloud.edd.mdm.service.infrastructure.persistence.po.VehicleBodyAssetHistoryPo;
 import net.hwyz.iov.cloud.edd.mdm.service.infrastructure.persistence.po.VehicleBodyAssetPo;
 import net.hwyz.iov.cloud.edd.mdm.service.infrastructure.persistence.po.VehicleBodyPackageItemPo;
 import net.hwyz.iov.cloud.edd.mdm.service.infrastructure.persistence.po.VehicleBodyPackagePo;
@@ -56,6 +60,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -109,6 +114,8 @@ class VehicleBodyIntegrationTest {
     @Autowired
     private VehicleBodyAssetMapper vehicleBodyAssetMapper;
     @Autowired
+    private VehicleBodyAssetHistoryMapper vehicleBodyAssetHistoryMapper;
+    @Autowired
     private VehicleBodyPackageMapper vehicleBodyPackageMapper;
     @Autowired
     private VehicleBodyPackageItemMapper vehicleBodyPackageItemMapper;
@@ -147,6 +154,11 @@ class VehicleBodyIntegrationTest {
         insertFamily("OF_EXT_BODY_COLOR", "Body Color");
         insertOptionCode(COLOR, "OF_EXT_BODY_COLOR", "Black");
         insertOptionCode(OTHER_COLOR, "OF_EXT_BODY_COLOR", "White");
+        insertFamily("OF_EXT_WHEEL", "Wheel");
+        insertOptionCode("OC_EXT_WHEEL_BLACK", "OF_EXT_WHEEL", "Black Wheel");
+        insertOptionCode("OC_EXT_WHEEL_SILVER", "OF_EXT_WHEEL", "Silver Wheel");
+        insertFamily("OF_EXT_TIRE", "Tire");
+        insertOptionCode("OC_EXT_TIRE_21", "OF_EXT_TIRE", "21 inch Tire");
     }
 
     @Test
@@ -258,6 +270,78 @@ class VehicleBodyIntegrationTest {
     }
 
     @Test
+    @DisplayName("V34 迁移生效：适用条件三列落库、仅条件不同共存、optionCode 筛选命中、历史快照含条件")
+    void overlayConditionPersistedAndFiltered() {
+        Long blackId = uploadConditionedOverlay(List.of("OC_EXT_WHEEL_BLACK"), 1);
+        Long silverId = uploadConditionedOverlay(List.of("OC_EXT_WHEEL_SILVER"), 2);
+        Long noConditionId = uploadOverlay(MODEL, null, "HOOD_OPEN", 3);
+
+        VehicleBodyAssetPo black = vehicleBodyAssetMapper.selectById(blackId);
+        assertEquals(List.of("OC_EXT_WHEEL_BLACK"),
+                VehicleBodyOverlayCondition.restore(black.getAppliesToOptionCodes()).getOptionCodes());
+        assertEquals(64, black.getAppliesToHash().length());
+        assertEquals(1, black.getAppliesToCount());
+        // 仅适用条件不同 → 视为不同资源，两条共存而非维度冲突
+        assertEquals(List.of("OC_EXT_WHEEL_SILVER"),
+                VehicleBodyOverlayCondition.restore(vehicleBodyAssetMapper.selectById(silverId)
+                        .getAppliesToOptionCodes()).getOptionCodes());
+        assertNotEquals(black.getDimensionHash(), vehicleBodyAssetMapper.selectById(silverId).getDimensionHash());
+        // 条件为空的存量语义：条件三列为 NULL / 0
+        VehicleBodyAssetPo noCondition = vehicleBodyAssetMapper.selectById(noConditionId);
+        assertNull(noCondition.getAppliesToOptionCodes());
+        assertNull(noCondition.getAppliesToHash());
+        assertEquals(0, noCondition.getAppliesToCount());
+
+        List<Long> filtered = vehicleBodyAssetAppService.listAssets(VehicleBodyAssetQuery.builder()
+                        .page(1).size(50).optionCode("OC_EXT_WHEEL_BLACK").build())
+                .stream().map(VehicleBodyAssetDto::getId).toList();
+        assertEquals(List.of(blackId), filtered, "optionCode 筛选必须只命中条件包含该码的资源");
+
+        VehicleBodyAssetHistoryPo history = vehicleBodyAssetHistoryMapper.selectList(
+                        new LambdaQueryWrapper<VehicleBodyAssetHistoryPo>()
+                                .eq(VehicleBodyAssetHistoryPo::getEntityId, blackId)
+                                .orderByDesc(VehicleBodyAssetHistoryPo::getSnapshotId))
+                .get(0);
+        assertEquals(List.of("OC_EXT_WHEEL_BLACK"),
+                VehicleBodyOverlayCondition.restore(history.getAppliesToOptionCodes()).getOptionCodes(),
+                "历史快照必须冻结适用条件，保证审计可复算");
+        assertEquals(black.getAppliesToHash(), history.getAppliesToHash());
+    }
+
+    @Test
+    @DisplayName("适用条件引用非白名单族时返回 812157，不落任何资源")
+    void overlayConditionRejectsNonWhitelistedFamily() {
+        Long before = vehicleBodyAssetMapper.selectCount(new LambdaQueryWrapper<>());
+        when(vehicleBodyImageGateway.generateUpload(anyString(), anyString(), anyLong()))
+                .thenReturn(ticket("OBJ-BAD", "KEY-BAD", "image/png"));
+        assertThrows(VehicleBodyOverlayConditionInvalidException.class,
+                () -> vehicleBodyAssetAppService.createUpload(VehicleBodyAssetUploadCmd.builder()
+                        .modelCode(MODEL).viewCode("MAIN").stateCode("HOOD_OPEN").assetRole("OVERLAY")
+                        .sortOrder(1)
+                        // 车身颜色族不允许作为叠加层适用条件
+                        .appliesToOptionCodes(List.of(COLOR))
+                        .originalFilename("o.png").contentType("image/png").sizeBytes(512L)
+                        .operator("tester").build()));
+        assertEquals(before, vehicleBodyAssetMapper.selectCount(new LambdaQueryWrapper<>()));
+    }
+
+    @Test
+    @DisplayName("发布快照项冻结 OVERLAY 适用条件与摘要")
+    void publishFreezesOverlayCondition() {
+        uploadAndActivate(MODEL, VARIANT, "NORMAL");
+        Long overlayId = uploadConditionedOverlay(List.of("OC_EXT_TIRE_21", "OC_EXT_WHEEL_BLACK"), 4);
+
+        VehicleBodyPackageDto pkg = vehicleBodyPackageAppService.publish(publishCmd("REQ-COND"));
+        VehicleBodyPackageItemPo item = vehicleBodyPackageItemMapper.selectOne(
+                new LambdaQueryWrapper<VehicleBodyPackageItemPo>()
+                        .eq(VehicleBodyPackageItemPo::getPackageId, pkg.getPackageId())
+                        .eq(VehicleBodyPackageItemPo::getAssetId, overlayId));
+        assertEquals(List.of("OC_EXT_TIRE_21", "OC_EXT_WHEEL_BLACK"),
+                VehicleBodyOverlayCondition.restore(item.getAppliesToOptionCodes()).getOptionCodes());
+        assertEquals(vehicleBodyAssetMapper.selectById(overlayId).getAppliesToHash(), item.getAppliesToHash());
+    }
+
+    @Test
     @DisplayName("发布：版本从 1 递增、快照项冻结、同作用域 GENERATING 唯一、同 requestId 幂等")
     void publishFreezesSnapshotAndIsIdempotent() {
         Long fullImageId = uploadAndActivate(MODEL, VARIANT, "NORMAL");
@@ -314,7 +398,7 @@ class VehicleBodyIntegrationTest {
         when(vehicleBodyPackageStorageGateway.createDownloadUrl(anyString())).thenReturn(
                 VehicleBodyPackageDownloadUrl.builder().downloadUrl("https://cos.example.com/download")
                         .expiresAt(1_900_000_000_000L).build());
-        var resolved = vehicleBodyPackageAppService.resolve(null, MODEL, VARIANT, COLOR);
+        var resolved = vehicleBodyPackageAppService.resolve(null, MODEL, VARIANT, COLOR, null);
         assertEquals(publishing.getPackageId(), resolved.getPackageId());
         assertEquals(VehicleBodyPackageStatus.READY.name(), resolved.getStatus());
         assertEquals("https://cos.example.com/download", resolved.getDownloadUrl());
@@ -357,7 +441,7 @@ class VehicleBodyIntegrationTest {
                 VehicleBodyPackageDownloadUrl.builder().downloadUrl("https://cos.example.com/download")
                         .expiresAt(1_900_000_000_000L).build());
         assertEquals(firstRun.getPackageId(),
-                vehicleBodyPackageAppService.resolve(null, MODEL, VARIANT, COLOR).getPackageId(),
+                vehicleBodyPackageAppService.resolve(null, MODEL, VARIANT, COLOR, null).getPackageId(),
                 "既有 READY 必须保持可查询");
     }
 
@@ -448,6 +532,30 @@ class VehicleBodyIntegrationTest {
         assertNotNull(result.getUploadUrl());
         assertEquals(64, result.getAsset().getDimensionHash().length());
         return result.getAsset();
+    }
+
+    private Long uploadConditionedOverlay(List<String> appliesToOptionCodes, int sortOrder) {
+        String objectId = "OBJ-PENDING-" + System.nanoTime();
+        when(vehicleBodyImageGateway.generateUpload(anyString(), anyString(), anyLong()))
+                .thenReturn(ticket(objectId, "KEY-" + objectId, "image/png"));
+        VehicleBodyAssetUploadResultDto result = vehicleBodyAssetAppService.createUpload(
+                VehicleBodyAssetUploadCmd.builder()
+                        .modelCode(MODEL)
+                        .viewCode("MAIN")
+                        .stateCode("NORMAL")
+                        .assetRole("OVERLAY")
+                        .sortOrder(sortOrder)
+                        .appliesToOptionCodes(appliesToOptionCodes)
+                        .originalFilename("overlay.png")
+                        .contentType("image/png")
+                        .sizeBytes(512L)
+                        .operator("tester")
+                        .build());
+        assertEquals(appliesToOptionCodes.size(), result.getAsset().getAppliesToOptionCodes().size());
+        when(vehicleBodyImageGateway.completeUpload(anyString())).thenReturn(uploaded(
+                "OBJ-CO-" + result.getAsset().getId(), "KEY-CO-" + result.getAsset().getId(), "image/png", 512L));
+        vehicleBodyAssetAppService.completeUpload(result.getAsset().getId(), "tester");
+        return vehicleBodyAssetAppService.activate(result.getAsset().getId(), "tester").getId();
     }
 
     private VehicleBodyPackagePublishCmd publishCmd(String requestId) {

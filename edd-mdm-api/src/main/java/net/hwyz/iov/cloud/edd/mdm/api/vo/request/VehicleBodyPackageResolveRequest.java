@@ -37,5 +37,12 @@ public class VehicleBodyPackageResolveRequest {
      * 车身颜色 Option Code（显式路径）
      */
     private String bodyColorOptionCode;
+    /**
+     * 车辆完整选装 Option Code 集合（可选，MDM-DSN-CR-043 §11.6）
+     * <p>
+     * 本期不参与包定位（资源包仍按 Model+Color 发布），仅作为客户端契约预留位；
+     * 条件筛选由客户端读取 manifest 的 appliesTo 完成。
+     */
+    private java.util.List<String> optionCodes;
 
 }

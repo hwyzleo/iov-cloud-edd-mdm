@@ -3,6 +3,7 @@ package net.hwyz.iov.cloud.edd.mdm.service.domain.service;
 import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyColorOptionInvalidException;
 import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyColorUnresolvedException;
 import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyModelVariantInvalidException;
+import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyOverlayConditionInvalidException;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.aggregate.Configuration;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.aggregate.Model;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.aggregate.OptionCode;
@@ -17,6 +18,7 @@ import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.ConfigurationReposit
 import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.ModelRepository;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.OptionCodeRepository;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.VariantRepository;
+import net.hwyz.iov.cloud.edd.mdm.service.infrastructure.config.VehicleBodyOverlayProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -30,6 +32,10 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -62,7 +68,8 @@ class VehicleBodyReferenceResolverTest {
     @BeforeEach
     void setUp() {
         resolver = new VehicleBodyReferenceResolver(modelRepository, variantRepository, optionCodeRepository,
-                configurationRepository, configurationOptionCodeBindingRepository);
+                configurationRepository, configurationOptionCodeBindingRepository,
+                new VehicleBodyOverlayProperties());
     }
 
     @Test
@@ -200,6 +207,58 @@ class VehicleBodyReferenceResolverTest {
         VehicleBodyResolvedReference reference = resolver.resolveByExplicit(MODEL, " ", COLOR);
         assertNull(reference.getVariantCode());
         assertEquals(MODEL, reference.getModelCode());
+    }
+
+    @Test
+    @DisplayName("适用条件引用不允许的选项族时返回 812157")
+    void overlayConditionRejectsNonWhitelistedFamily() {
+        when(optionCodeRepository.findByCodes(List.of("OC_EXT_WHEEL_BLACK", "OC_EXT_BODY_COLOR_BLACK")))
+                .thenReturn(List.of(optionCode("OC_EXT_WHEEL_BLACK", "OF_EXT_WHEEL", OptionCodeStatus.ACTIVE),
+                        optionCode("OC_EXT_BODY_COLOR_BLACK", "OF_EXT_BODY_COLOR", OptionCodeStatus.ACTIVE)));
+        VehicleBodyOverlayConditionInvalidException ex =
+                assertThrows(VehicleBodyOverlayConditionInvalidException.class,
+                        () -> resolver.validateOverlayConditions(
+                                List.of("OC_EXT_WHEEL_BLACK", "OC_EXT_BODY_COLOR_BLACK")));
+        assertTrue(ex.getMessage().contains("OF_EXT_BODY_COLOR"));
+    }
+
+    @Test
+    @DisplayName("适用条件引用不存在或非 ACTIVE 的 Option Code 返回 812157")
+    void overlayConditionRejectsMissingOrInactive() {
+        when(optionCodeRepository.findByCodes(List.of("OC_MISSING"))).thenReturn(List.of());
+        assertThrows(VehicleBodyOverlayConditionInvalidException.class,
+                () -> resolver.validateOverlayConditions(List.of("OC_MISSING")));
+
+        when(optionCodeRepository.findByCodes(List.of("OC_EXT_WHEEL_BLACK")))
+                .thenReturn(List.of(optionCode("OC_EXT_WHEEL_BLACK", "OF_EXT_WHEEL", OptionCodeStatus.INACTIVE)));
+        assertThrows(VehicleBodyOverlayConditionInvalidException.class,
+                () -> resolver.validateOverlayConditions(List.of("OC_EXT_WHEEL_BLACK")));
+    }
+
+    @Test
+    @DisplayName("适用条件为空时不做任何引用查询，命中白名单时放行")
+    void overlayConditionAcceptsWhitelistedFamily() {
+        resolver.validateOverlayConditions(null);
+        resolver.validateOverlayConditions(List.of());
+        verify(optionCodeRepository, never()).findByCodes(any());
+
+        when(optionCodeRepository.findByCodes(List.of("OC_EXT_WHEEL_BLACK")))
+                .thenReturn(List.of(optionCode("OC_EXT_WHEEL_BLACK", "OF_EXT_WHEEL", OptionCodeStatus.ACTIVE)));
+        resolver.validateOverlayConditions(List.of("OC_EXT_WHEEL_BLACK"));
+    }
+
+    @Test
+    @DisplayName("选项族白名单可配置：只允许 OF_EXT_LIGHTING 时轮毂码被拒")
+    void overlayFamilyWhitelistIsConfigurable() {
+        VehicleBodyOverlayProperties custom = new VehicleBodyOverlayProperties();
+        custom.setAllowedOptionFamilies(List.of("OF_EXT_LIGHTING"));
+        VehicleBodyReferenceResolver customResolver = new VehicleBodyReferenceResolver(modelRepository,
+                variantRepository, optionCodeRepository, configurationRepository,
+                configurationOptionCodeBindingRepository, custom);
+        when(optionCodeRepository.findByCodes(List.of("OC_EXT_WHEEL_BLACK")))
+                .thenReturn(List.of(optionCode("OC_EXT_WHEEL_BLACK", "OF_EXT_WHEEL", OptionCodeStatus.ACTIVE)));
+        assertThrows(VehicleBodyOverlayConditionInvalidException.class,
+                () -> customResolver.validateOverlayConditions(List.of("OC_EXT_WHEEL_BLACK")));
     }
 
     private Configuration configuration(String code, String variantCode, ConfigurationStatus status) {

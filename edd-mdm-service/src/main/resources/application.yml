@@ -13,6 +13,11 @@ iov:
 edd:
   mdm:
     vehicle-body:
+      overlay:
+        # 单个叠加层允许的适用选装 Option Code 数量上限（MDM-DSN-CR-043 §11.3）
+        max-option-codes: ${EDD_MDM_VEHICLE_BODY_OVERLAY_MAX_OPTION_CODES:5}
+        # 允许作为适用条件的外饰选项族白名单（逗号分隔，禁止硬编码在代码里）
+        allowed-option-families: ${EDD_MDM_VEHICLE_BODY_OVERLAY_ALLOWED_OPTION_FAMILIES:OF_EXT_WHEEL,OF_EXT_TWO_TONE_BODY,OF_EXT_CALIPER_COLOR,OF_EXT_TIRE,OF_EXT_STYLE_PACKAGE,OF_EXT_LIGHTING}
       package:
         # 整包大小上限，必须不大于 EDD-OSS 私有资源包单对象上限（默认 512 MiB）
         max-size-bytes: ${EDD_MDM_VEHICLE_BODY_PACKAGE_MAX_SIZE_BYTES:67108864}

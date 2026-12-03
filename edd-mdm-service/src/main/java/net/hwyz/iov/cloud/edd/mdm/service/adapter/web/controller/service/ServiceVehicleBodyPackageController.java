@@ -33,7 +33,7 @@ public class ServiceVehicleBodyPackageController implements VehicleBodyPackageSe
     public VehicleBodyPackageResolveResponse resolve(@RequestBody VehicleBodyPackageResolveRequest request) {
         VehicleBodyPackageResolveResultDto result = vehicleBodyPackageAppService.resolve(
                 request.getConfigurationCode(), request.getModelCode(), request.getVariantCode(),
-                request.getBodyColorOptionCode());
+                request.getBodyColorOptionCode(), request.getOptionCodes());
         return toResponse(result);
     }
 

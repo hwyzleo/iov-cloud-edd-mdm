@@ -37,10 +37,11 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * 车型车体图离线资源包应用服务（Product 子域，MDM-DSN-CR-042 US-140 / F32、F33）
+ * 车型车体图离线资源包应用服务（Product 子域，MDM-DSN-CR-042 US-140 / F32、F33；MDM-DSN-CR-043 US-141）
  * <p>
  * 发布 = 快照冻结 + 版本分配 + GENERATING 落库（本地事务），ZIP 生成与 OSS 上传由构建 Worker 异步完成；
  * 相同快照幂等返回已有 READY，同作用域存在 GENERATING 时返回当前任务，失败后通过新发布请求重试。
+ * 资源包作用域仍为 Model+Color：打包时收纳该色下全部 ACTIVE 适用条件层，条件筛选由客户端按 manifest 完成（包体增大是可接受取舍）。
  *
  * @author hwyz_leo
  */
@@ -168,10 +169,16 @@ public class VehicleBodyPackageAppService {
      * @param modelCode           车型 code（显式路径）
      * @param variantCode         版本 code（显式路径，可选）
      * @param bodyColorOptionCode 车身颜色 Option Code（显式路径）
+     * @param optionCodes         车辆完整选装 Option Code 集合（可选，本期不参与包定位，仅作为客户端契约预留位）
      * @return 查询结果
      */
     public VehicleBodyPackageResolveResultDto resolve(String configurationCode, String modelCode,
-                                                      String variantCode, String bodyColorOptionCode) {
+                                                      String variantCode, String bodyColorOptionCode,
+                                                      List<String> optionCodes) {
+        if (optionCodes != null && !optionCodes.isEmpty()) {
+            log.debug("资源包解析收到车辆选装集合（本期不参与包定位，由客户端读 manifest appliesTo 筛选）: {}",
+                    optionCodes);
+        }
         VehicleBodyResolvedReference reference = resolveReference(configurationCode, modelCode, variantCode,
                 bodyColorOptionCode);
         VehicleBodyPackage vehicleBodyPackage = vehicleBodyPackageRepository
@@ -216,6 +223,8 @@ public class VehicleBodyPackageAppService {
     }
 
     private List<VehicleBodyAsset> collectSnapshotAssets(String modelCode, String bodyColorOptionCode) {
+        // 本期取舍（MDM-DSN-CR-043 §11.3）：仍全收该色下全部条件层，包体增大但不再依赖 MDM 做条件裁剪；
+        // 条件筛选在客户端按 manifest 的 appliesTo 完成，确保同一份包可服务该色下所有配置。
         List<VehicleBodyAsset> candidates = vehicleBodyAssetRepository.findActiveByScope(modelCode,
                 bodyColorOptionCode);
         List<VehicleBodyAsset> snapshot = new ArrayList<>();
@@ -267,6 +276,8 @@ public class VehicleBodyPackageAppService {
                 .stateCode(asset.getStateCode())
                 .assetRole(asset.getAssetRole())
                 .sortOrder(asset.getSortOrder())
+                .appliesToOptionCodes(asset.getAppliesToOptionCodes())
+                .appliesToHash(asset.getAppliesToHash())
                 .sourceObjectId(asset.getCurrentObjectId())
                 .sourceObjectKey(asset.getCurrentObjectKey())
                 .sourceAccessUrl(asset.getCurrentAccessUrl())

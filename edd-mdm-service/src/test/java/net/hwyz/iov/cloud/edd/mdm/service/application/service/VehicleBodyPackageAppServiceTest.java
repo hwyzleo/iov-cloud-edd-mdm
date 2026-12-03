@@ -181,6 +181,35 @@ class VehicleBodyPackageAppServiceTest {
     }
 
     @Test
+    @DisplayName("发布快照冻结 OVERLAY 适用选装条件与摘要，供 manifest appliesTo 复算")
+    void publishFreezesOverlayCondition() {
+        when(vehicleBodyPackageRepository.findByScopeAndRequestId(anyString(), eq(REQUEST_ID)))
+                .thenReturn(Optional.empty());
+        VehicleBodyAsset fullImage = normalFullImage(1L);
+        VehicleBodyAsset overlay = asset(2L, VehicleBodyAssetRole.OVERLAY, VehicleBodyState.NORMAL);
+        overlay.setSortOrder(1);
+        overlay.setAppliesToOptionCodes("[\"OC_EXT_WHEEL_BLACK\"]");
+        overlay.setAppliesToHash("applies-hash-black");
+        overlay.setAppliesToCount(1);
+        when(vehicleBodyAssetRepository.findActiveByScope(MODEL, COLOR)).thenReturn(List.of(fullImage, overlay));
+        when(vehicleBodyPackageRepository.findReadyBySnapshot(anyString(), anyString())).thenReturn(Optional.empty());
+        when(vehicleBodyPackageRepository.findGenerating(anyString())).thenReturn(Optional.empty());
+        when(vehicleBodyPackageSeqRepository.nextVersion(anyString(), anyString())).thenReturn(1L);
+        when(vehicleBodyPackageRepository.save(any(VehicleBodyPackage.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        VehicleBodyPackageDto dto = appService.publish(publishCmd());
+
+        var overlayItem = dto.getItems().stream()
+                .filter(item -> "OVERLAY".equals(item.getAssetRole())).findFirst().orElseThrow();
+        assertEquals(List.of("OC_EXT_WHEEL_BLACK"), overlayItem.getAppliesToOptionCodes(),
+                "发布时必须冻结适用条件，不得随资源后续修改漂移");
+        var fullImageItem = dto.getItems().stream()
+                .filter(item -> "FULL_IMAGE".equals(item.getAssetRole())).findFirst().orElseThrow();
+        assertTrue(fullImageItem.getAppliesToOptionCodes().isEmpty());
+    }
+
+    @Test
     @DisplayName("并发插入唯一键冲突映射为 812150")
     void duplicateKeyMapsToPublishConflict() {
         when(vehicleBodyPackageRepository.findByScopeAndRequestId(anyString(), eq(REQUEST_ID)))
@@ -203,7 +232,7 @@ class VehicleBodyPackageAppServiceTest {
         when(vehicleBodyPackageRepository.findLatestReady(anyString())).thenReturn(Optional.empty());
 
         assertThrows(VehicleBodyPackageNotReadyException.class, () -> appService.resolve("CFG000001", null, null,
-                null));
+                null, null));
     }
 
     @Test
@@ -215,7 +244,7 @@ class VehicleBodyPackageAppServiceTest {
                 VehicleBodyPackageDownloadUrl.builder().downloadUrl("https://cos.example.com/zip")
                         .expiresAt(1_900_000_000_000L).build());
 
-        VehicleBodyPackageResolveResultDto result = appService.resolve("CFG000001", null, null, null);
+        VehicleBodyPackageResolveResultDto result = appService.resolve("CFG000001", null, null, null, null);
 
         assertEquals("PKG-1", result.getPackageId());
         assertEquals("VARIANT_A", result.getResolvedVariantCode());
@@ -227,9 +256,9 @@ class VehicleBodyPackageAppServiceTest {
     @DisplayName("输入形态不互斥或缺失时返回 812151")
     void resolveRejectsAmbiguousInput() {
         assertThrows(VehicleBodyColorUnresolvedException.class,
-                () -> appService.resolve(null, null, null, null));
+                () -> appService.resolve(null, null, null, null, null));
         assertThrows(VehicleBodyColorUnresolvedException.class,
-                () -> appService.resolve("CFG000001", MODEL, null, COLOR));
+                () -> appService.resolve("CFG000001", MODEL, null, COLOR, null));
     }
 
     @Test

@@ -62,12 +62,14 @@ public interface VehicleBodyAssetRepository {
      * @param stateCode          车体状态
      * @param assetRole          资源形态
      * @param status             生命周期状态
+     * @param optionCode         适用选装 Option Code（匹配条件命中），可为空
      * @param page               页码，从 1 开始
      * @param size               每页条数
      * @return 分页资源
      */
     List<VehicleBodyAsset> findAll(int page, int size, String modelCode, String variantCode,
-                                   String bodyColorOptionCode, String stateCode, String assetRole, String status);
+                                   String bodyColorOptionCode, String stateCode, String assetRole, String status,
+                                   String optionCode);
 
     /**
      * 组合过滤计数。
@@ -78,10 +80,11 @@ public interface VehicleBodyAssetRepository {
      * @param stateCode          车体状态
      * @param assetRole          资源形态
      * @param status             生命周期状态
+     * @param optionCode         适用选装 Option Code（匹配条件命中），可为空
      * @return 总数
      */
     long count(String modelCode, String variantCode, String bodyColorOptionCode, String stateCode,
-               String assetRole, String status);
+               String assetRole, String status, String optionCode);
 
     /**
      * 按作用域查询 ACTIVE 资源（Model + 颜色，含颜色无关 OVERLAY 与指定颜色 OVERLAY）。
@@ -91,6 +94,15 @@ public interface VehicleBodyAssetRepository {
      * @return ACTIVE 资源列表
      */
     List<VehicleBodyAsset> findActiveByScope(String modelCode, String bodyColorOptionCode);
+
+    /**
+     * 按作用域查询 ACTIVE OVERLAY 层（含颜色无关层），用于适用选装条件解析。
+     *
+     * @param modelCode           车型 code
+     * @param bodyColorOptionCode 车身颜色 Option Code
+     * @return ACTIVE OVERLAY 列表（sortOrder、id 升序）
+     */
+    List<VehicleBodyAsset> findActiveOverlays(String modelCode, String bodyColorOptionCode);
 
     /**
      * 精确解析查询：variantCode 为 null 时按 IS NULL 过滤。

@@ -94,10 +94,10 @@ public class VehicleBodyAssetRepositoryImpl implements VehicleBodyAssetRepositor
     @Override
     public List<VehicleBodyAsset> findAll(int page, int size, String modelCode, String variantCode,
                                           String bodyColorOptionCode, String stateCode, String assetRole,
-                                          String status) {
+                                          String status, String optionCode) {
         Page<VehicleBodyAssetPo> pageParam = new Page<>(page, size);
         LambdaQueryWrapper<VehicleBodyAssetPo> wrapper = buildListWrapper(modelCode, variantCode,
-                bodyColorOptionCode, stateCode, assetRole, status);
+                bodyColorOptionCode, stateCode, assetRole, status, optionCode);
         wrapper.orderByDesc(VehicleBodyAssetPo::getId);
         return vehicleBodyAssetMapper.selectPage(pageParam, wrapper).getRecords().stream()
                 .map(vehicleBodyAssetConverter::toDomain)
@@ -106,9 +106,9 @@ public class VehicleBodyAssetRepositoryImpl implements VehicleBodyAssetRepositor
 
     @Override
     public long count(String modelCode, String variantCode, String bodyColorOptionCode, String stateCode,
-                      String assetRole, String status) {
+                      String assetRole, String status, String optionCode) {
         return vehicleBodyAssetMapper.selectCount(buildListWrapper(modelCode, variantCode, bodyColorOptionCode,
-                stateCode, assetRole, status));
+                stateCode, assetRole, status, optionCode));
     }
 
     @Override
@@ -116,6 +116,23 @@ public class VehicleBodyAssetRepositoryImpl implements VehicleBodyAssetRepositor
         LambdaQueryWrapper<VehicleBodyAssetPo> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(VehicleBodyAssetPo::getModelCode, modelCode);
         wrapper.eq(VehicleBodyAssetPo::getViewCode, VehicleBodyViewCode.MAIN.name());
+        wrapper.eq(VehicleBodyAssetPo::getStatus, VehicleBodyAssetStatus.ACTIVE.name());
+        wrapper.eq(VehicleBodyAssetPo::getRowValid, true);
+        wrapper.and(nested -> nested.eq(VehicleBodyAssetPo::getBodyColorOptionCode, bodyColorOptionCode)
+                .or().isNull(VehicleBodyAssetPo::getBodyColorOptionCode));
+        wrapper.orderByAsc(VehicleBodyAssetPo::getSortOrder);
+        wrapper.orderByAsc(VehicleBodyAssetPo::getId);
+        return vehicleBodyAssetMapper.selectList(wrapper).stream()
+                .map(vehicleBodyAssetConverter::toDomain)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    public List<VehicleBodyAsset> findActiveOverlays(String modelCode, String bodyColorOptionCode) {
+        LambdaQueryWrapper<VehicleBodyAssetPo> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(VehicleBodyAssetPo::getModelCode, modelCode);
+        wrapper.eq(VehicleBodyAssetPo::getViewCode, VehicleBodyViewCode.MAIN.name());
+        wrapper.eq(VehicleBodyAssetPo::getAssetRole, VehicleBodyAssetRole.OVERLAY.name());
         wrapper.eq(VehicleBodyAssetPo::getStatus, VehicleBodyAssetStatus.ACTIVE.name());
         wrapper.eq(VehicleBodyAssetPo::getRowValid, true);
         wrapper.and(nested -> nested.eq(VehicleBodyAssetPo::getBodyColorOptionCode, bodyColorOptionCode)
@@ -223,7 +240,8 @@ public class VehicleBodyAssetRepositoryImpl implements VehicleBodyAssetRepositor
 
     private LambdaQueryWrapper<VehicleBodyAssetPo> buildListWrapper(String modelCode, String variantCode,
                                                                    String bodyColorOptionCode, String stateCode,
-                                                                   String assetRole, String status) {
+                                                                   String assetRole, String status,
+                                                                   String optionCode) {
         LambdaQueryWrapper<VehicleBodyAssetPo> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(VehicleBodyAssetPo::getRowValid, true);
         wrapper.eq(isNotBlank(modelCode), VehicleBodyAssetPo::getModelCode, modelCode);
@@ -232,6 +250,10 @@ public class VehicleBodyAssetRepositoryImpl implements VehicleBodyAssetRepositor
         wrapper.eq(isNotBlank(stateCode), VehicleBodyAssetPo::getStateCode, stateCode);
         wrapper.eq(isNotBlank(assetRole), VehicleBodyAssetPo::getAssetRole, assetRole);
         wrapper.eq(isNotBlank(status), VehicleBodyAssetPo::getStatus, status);
+        if (isNotBlank(optionCode)) {
+            // 适用选装条件为库内规范化 JSON 数组；命中语义为「数组包含该 Option Code」
+            wrapper.apply("JSON_CONTAINS(applies_to_option_codes, JSON_QUOTE({0}))", optionCode);
+        }
         return wrapper;
     }
 

@@ -32,6 +32,9 @@ public class VehicleBodyAssetPo {
     private String stateCode;
     private String assetRole;
     private Integer sortOrder;
+    private String appliesToOptionCodes;
+    private String appliesToHash;
+    private Integer appliesToCount;
     private String currentObjectId;
     private String currentObjectKey;
     private String currentAccessUrl;

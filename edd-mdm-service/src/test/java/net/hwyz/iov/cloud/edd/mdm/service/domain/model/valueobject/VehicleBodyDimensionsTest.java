@@ -1,13 +1,17 @@
 package net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject;
 
+import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyOverlayConditionConflictException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -125,6 +129,56 @@ class VehicleBodyDimensionsTest {
         hashes.add(VehicleBodyDimensions.of("M1", null, "COLOR", VehicleBodyViewCode.MAIN,
                 VehicleBodyState.NORMAL, VehicleBodyAssetRole.OVERLAY, 1).hash());
         assertEquals(6, hashes.size());
+    }
+
+    @Test
+    @DisplayName("仅适用条件不同则维度不同，条件为空时 hash 与 CR-042 存量完全一致")
+    void overlayConditionParticipatesInHash() {
+        VehicleBodyOverlayCondition black = VehicleBodyOverlayCondition.of(List.of("OC_EXT_WHEEL_BLACK"), 5);
+        VehicleBodyOverlayCondition silver = VehicleBodyOverlayCondition.of(List.of("OC_EXT_WHEEL_SILVER"), 5);
+        VehicleBodyDimensions withBlack = VehicleBodyDimensions.of("M1", null, null, VehicleBodyViewCode.MAIN,
+                VehicleBodyState.NORMAL, VehicleBodyAssetRole.OVERLAY, 1, black);
+        VehicleBodyDimensions withSilver = VehicleBodyDimensions.of("M1", null, null, VehicleBodyViewCode.MAIN,
+                VehicleBodyState.NORMAL, VehicleBodyAssetRole.OVERLAY, 1, silver);
+        VehicleBodyDimensions withoutCondition = VehicleBodyDimensions.of("M1", null, null,
+                VehicleBodyViewCode.MAIN, VehicleBodyState.NORMAL, VehicleBodyAssetRole.OVERLAY, 1);
+
+        assertNotEquals(withBlack.hash(), withSilver.hash(), "仅条件不同必须视为不同资源");
+        assertNotEquals(withBlack.hash(), withoutCondition.hash());
+        assertEquals(List.of("OC_EXT_WHEEL_BLACK"), withBlack.getAppliesToOptionCodes());
+        assertEquals(black.getHash(), withBlack.getAppliesToHash());
+        assertEquals(1, withBlack.getAppliesToCount());
+        assertTrue(withBlack.canonical().contains("appliesToHash="));
+        assertTrue(withoutCondition.getAppliesToOptionCodes().isEmpty());
+        assertNull(withoutCondition.getAppliesToHash());
+        assertEquals(0, withoutCondition.getAppliesToCount());
+        // 条件为空的条件串不得包含 appliesToHash，保证 CR-042 存量 hash 不漂移
+        assertFalse(withoutCondition.canonical().contains("appliesToHash"));
+    }
+
+    @Test
+    @DisplayName("CR-042 存量维度规范化串被冻结，不得因 CR-043 追加字段而漂移")
+    void legacyCanonicalFormIsFrozen() {
+        VehicleBodyDimensions legacy = VehicleBodyDimensions.of("MODEL_A", null, "OC_EXT_BODY_COLOR_BLACK",
+                VehicleBodyViewCode.MAIN, VehicleBodyState.NORMAL, VehicleBodyAssetRole.FULL_IMAGE, 0);
+        String expectedCanonical = "modelCode=7:MODEL_A;"
+                + "variantCode=NULL;"
+                + "bodyColorOptionCode=23:OC_EXT_BODY_COLOR_BLACK;"
+                + "viewCode=4:MAIN;"
+                + "stateCode=6:NORMAL;"
+                + "assetRole=10:FULL_IMAGE;"
+                + "sortOrder=1:0;";
+        assertEquals(expectedCanonical, legacy.canonical());
+        assertEquals(VehicleBodyDimensions.sha256Hex(expectedCanonical), legacy.hash());
+    }
+
+    @Test
+    @DisplayName("FULL_IMAGE 携带适用条件返回 812158")
+    void fullImageRejectsOverlayCondition() {
+        VehicleBodyOverlayCondition condition = VehicleBodyOverlayCondition.of(List.of("OC_EXT_WHEEL_BLACK"), 5);
+        assertThrows(VehicleBodyOverlayConditionConflictException.class,
+                () -> VehicleBodyDimensions.of("M1", null, "OC_COLOR", VehicleBodyViewCode.MAIN,
+                        VehicleBodyState.NORMAL, VehicleBodyAssetRole.FULL_IMAGE, 0, condition));
     }
 
 }

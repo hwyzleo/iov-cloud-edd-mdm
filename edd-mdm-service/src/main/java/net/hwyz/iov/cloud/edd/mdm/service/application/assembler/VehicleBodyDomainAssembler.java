@@ -10,9 +10,9 @@ import net.hwyz.iov.cloud.edd.mdm.service.domain.model.aggregate.VehicleBodyAsse
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.aggregate.VehicleBodyPackage;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.entity.VehicleBodyAssetHistory;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.entity.VehicleBodyPackageItem;
+import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyOverlayCondition;
 
 import java.util.List;
-
 /**
  * 车型车体图领域对象到应用 DTO 的装配器（Product 子域，MDM-DSN-CR-042）
  *
@@ -43,6 +43,8 @@ public final class VehicleBodyDomainAssembler {
                 .stateCode(nameOf(asset.getStateCode()))
                 .assetRole(nameOf(asset.getAssetRole()))
                 .sortOrder(asset.getSortOrder())
+                .appliesToOptionCodes(appliesToOf(asset.getAppliesToOptionCodes()))
+                .appliesToCount(asset.getAppliesToCount() == null ? 0 : asset.getAppliesToCount())
                 .uploadStatus(nameOf(asset.getUploadStatus()))
                 .status(nameOf(asset.getStatus()))
                 .version(asset.getVersion())
@@ -94,6 +96,7 @@ public final class VehicleBodyDomainAssembler {
                 .stateCode(nameOf(history.getStateCode()))
                 .assetRole(nameOf(history.getAssetRole()))
                 .sortOrder(history.getSortOrder())
+                .appliesToOptionCodes(appliesToOf(history.getAppliesToOptionCodes()))
                 .currentObjectId(history.getCurrentObjectId())
                 .currentObjectKey(history.getCurrentObjectKey())
                 .currentContentType(history.getCurrentContentType())
@@ -175,6 +178,7 @@ public final class VehicleBodyDomainAssembler {
                 .stateCode(nameOf(item.getStateCode()))
                 .assetRole(nameOf(item.getAssetRole()))
                 .sortOrder(item.getSortOrder())
+                .appliesToOptionCodes(appliesToOf(item.getAppliesToOptionCodes()))
                 .sourceObjectId(item.getSourceObjectId())
                 .sourceObjectKey(item.getSourceObjectKey())
                 .packagePath(item.getPackagePath())
@@ -216,6 +220,17 @@ public final class VehicleBodyDomainAssembler {
 
     private static String nameOf(Enum<?> value) {
         return value == null ? null : value.name();
+    }
+
+    /**
+     * 库内规范化条件 JSON 转条件码列表，无条件返回空列表。
+     *
+     * @param json 规范化 JSON 数组串
+     * @return 条件码列表
+     */
+    private static List<String> appliesToOf(String json) {
+        VehicleBodyOverlayCondition condition = VehicleBodyOverlayCondition.restore(json);
+        return condition == null ? List.of() : condition.getOptionCodes();
     }
 
 }

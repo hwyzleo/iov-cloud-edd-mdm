@@ -118,6 +118,7 @@ public class MptVehicleBodyAssetController {
                 .stateCode(request.getStateCode())
                 .assetRole(request.getAssetRole())
                 .sortOrder(request.getSortOrder())
+                .appliesToOptionCodes(request.getAppliesToOptionCodes())
                 .width(request.getWidth())
                 .height(request.getHeight())
                 .description(request.getDescription())
@@ -184,6 +185,7 @@ public class MptVehicleBodyAssetController {
      * @param stateCode          车体状态
      * @param assetRole          资源形态
      * @param status             生命周期状态
+     * @param optionCode         适用选装 Option Code 筛选（MDM-DSN-CR-043）
      * @return 分页结果
      */
     @GetMapping("/assets/list")
@@ -195,11 +197,12 @@ public class MptVehicleBodyAssetController {
                                                  @RequestParam(required = false) String bodyColorOptionCode,
                                                  @RequestParam(required = false) String stateCode,
                                                  @RequestParam(required = false) String assetRole,
-                                                 @RequestParam(required = false) String status) {
+                                                 @RequestParam(required = false) String status,
+                                                 @RequestParam(required = false) String optionCode) {
         VehicleBodyAssetQuery query = VehicleBodyAssetQuery.builder()
                 .page(page).size(size).modelCode(modelCode).variantCode(variantCode)
                 .bodyColorOptionCode(bodyColorOptionCode).stateCode(stateCode)
-                .assetRole(assetRole).status(status)
+                .assetRole(assetRole).status(status).optionCode(optionCode)
                 .build();
         List<VehicleBodyAssetDto> rows = vehicleBodyAssetAppService.listAssets(query);
         long total = vehicleBodyAssetAppService.countAssets(query);
@@ -242,6 +245,7 @@ public class MptVehicleBodyAssetController {
                 .stateCode(request.getStateCode())
                 .assetRole(request.getAssetRole())
                 .sortOrder(request.getSortOrder())
+                .appliesToOptionCodes(request.getAppliesToOptionCodes())
                 .originalFilename(request.getOriginalFilename())
                 .contentType(request.getContentType())
                 .sizeBytes(request.getSizeBytes())

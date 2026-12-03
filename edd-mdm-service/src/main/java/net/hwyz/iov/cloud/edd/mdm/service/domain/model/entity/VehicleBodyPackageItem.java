@@ -35,6 +35,14 @@ public class VehicleBodyPackageItem {
     private VehicleBodyState stateCode;
     private VehicleBodyAssetRole assetRole;
     private Integer sortOrder;
+    /**
+     * 发布时冻结的适用选装条件规范化 JSON 数组（MDM-DSN-CR-043 §11.2）
+     */
+    private String appliesToOptionCodes;
+    /**
+     * 发布时冻结的适用选装条件摘要
+     */
+    private String appliesToHash;
     private String sourceObjectId;
     private String sourceObjectKey;
     /**

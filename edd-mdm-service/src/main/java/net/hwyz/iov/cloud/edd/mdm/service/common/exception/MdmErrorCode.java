@@ -62,6 +62,12 @@ public enum MdmErrorCode implements ErrorCode {
     VEHICLE_BODY_PACKAGE_NOT_READY("812155", "资源包不存在或当前无 READY 包"),
     VEHICLE_BODY_REFERENCE_EXISTS("812156", "Model/Variant/OptionCode 被车体图资源引用，禁止停用或删除"),
 
+    // Product子域 - 车型 2D 车体图 OVERLAY 外饰选装适用条件 (812157-812158，CR-043)
+    VEHICLE_BODY_OVERLAY_CONDITION_INVALID("812157",
+            "叠加层适用选装条件非法：含空白/重复 Option Code、数量超过上限、引用的 Option Code 不存在、非 ACTIVE 或不属于允许的外饰选项族"),
+    VEHICLE_BODY_OVERLAY_CONDITION_CONFLICT("812158",
+            "叠加层适用选装条件冲突：FULL_IMAGE 不得携带条件，或同族互斥图层排序相同无法判定"),
+
     // ==================== EEAD 子域 (8123XX) ====================
     VEHICLE_NODE_NOT_EXIST("812301", "车载节点不存在"),
     VEHICLE_NODE_CODE_EXIST("812302", "车载节点 nodeCode 已存在"),

@@ -34,6 +34,8 @@ public class VehicleBodyPackageItemPo {
     private String stateCode;
     private String assetRole;
     private Integer sortOrder;
+    private String appliesToOptionCodes;
+    private String appliesToHash;
     private String sourceObjectId;
     private String sourceObjectKey;
     private String sourceAccessUrl;

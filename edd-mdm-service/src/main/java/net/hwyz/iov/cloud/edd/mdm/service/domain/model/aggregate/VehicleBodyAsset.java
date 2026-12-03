@@ -11,6 +11,7 @@ import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyAs
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyDimensions;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyImageObject;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyImageUploadTicket;
+import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyOverlayCondition;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyState;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyUploadStatus;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyViewCode;
@@ -53,6 +54,18 @@ public class VehicleBodyAsset {
     private VehicleBodyState stateCode;
     private VehicleBodyAssetRole assetRole;
     private Integer sortOrder;
+    /**
+     * 适用选装条件规范化 JSON 数组（升序去重），null 表示无条件（MDM-DSN-CR-043 §11.2）
+     */
+    private String appliesToOptionCodes;
+    /**
+     * 适用选装条件摘要，参与 dimensionHash 计算
+     */
+    private String appliesToHash;
+    /**
+     * 适用选装条件码数量
+     */
+    private Integer appliesToCount;
 
     private String currentObjectId;
     private String currentObjectKey;
@@ -95,7 +108,7 @@ public class VehicleBodyAsset {
     /**
      * 创建草稿资源并登记待上传声明；创建时不含任何 current 对象。
      *
-     * @param dimensions          维度七元组
+     * @param dimensions          维度七元组（含 OVERLAY 适用选装条件）
      * @param originalFilename    原始文件名，仅元数据
      * @param contentType         声明 MIME
      * @param declaredSizeBytes   声明字节数
@@ -119,6 +132,9 @@ public class VehicleBodyAsset {
                 .stateCode(dimensions.getStateCode())
                 .assetRole(dimensions.getAssetRole())
                 .sortOrder(dimensions.getSortOrder())
+                .appliesToOptionCodes(dimensions.getAppliesToOptionCodesJson())
+                .appliesToHash(dimensions.getAppliesToHash())
+                .appliesToCount(dimensions.getAppliesToCount())
                 .pendingOriginalFilename(originalFilename)
                 .pendingContentType(contentType)
                 .pendingDeclaredSizeBytes(declaredSizeBytes)
@@ -229,6 +245,9 @@ public class VehicleBodyAsset {
             this.stateCode = dimensions.getStateCode();
             this.assetRole = dimensions.getAssetRole();
             this.sortOrder = dimensions.getSortOrder();
+            this.appliesToOptionCodes = dimensions.getAppliesToOptionCodesJson();
+            this.appliesToHash = dimensions.getAppliesToHash();
+            this.appliesToCount = dimensions.getAppliesToCount();
             this.dimensionHash = dimensions.hash();
         }
         this.width = width;
@@ -337,7 +356,16 @@ public class VehicleBodyAsset {
      */
     public VehicleBodyDimensions dimensions() {
         return VehicleBodyDimensions.of(modelCode, variantCode, bodyColorOptionCode, viewCode, stateCode, assetRole,
-                sortOrder);
+                sortOrder, overlayCondition());
+    }
+
+    /**
+     * 当前适用选装条件（由库内规范化 JSON 还原），无条件返回 null。
+     *
+     * @return 条件值对象
+     */
+    public VehicleBodyOverlayCondition overlayCondition() {
+        return VehicleBodyOverlayCondition.restore(appliesToOptionCodes);
     }
 
     /**

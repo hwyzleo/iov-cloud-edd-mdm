@@ -128,6 +128,32 @@ class VehicleBodyPackageZipBuilderTest {
     }
 
     @Test
+    @DisplayName("manifest schemaVersion=2 且每个资源项输出 appliesTo（无条件下为空数组）")
+    void manifestVersionTwoCarriesAppliesTo() throws Exception {
+        VehicleBodyPackage pkg = packageWithTwoItems();
+        // 第一项无条件；第二项为携带适用条件的 OVERLAY 层
+        pkg.getItems().get(1).setAppliesToOptionCodes("[\"OC_EXT_WHEEL_BLACK\",\"OC_EXT_TIRE_21\"]");
+        pkg.getItems().get(1)
+                .setAppliesToHash(net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyDimensions
+                        .sha256Hex(pkg.getItems().get(1).getAppliesToOptionCodes()));
+
+        VehicleBodyPackageZipBuildResult result = builder.build(pkg);
+        JsonNode manifest = objectMapper.readTree(readEntries(result.getFile()).get("manifest.json"));
+
+        assertEquals(2, manifest.get("schemaVersion").asInt(), "CR-043 起 manifest schemaVersion 升级为 2");
+        JsonNode unconditioned = manifest.get("assets").get(0);
+        assertTrue(unconditioned.get("appliesTo").isArray());
+        assertEquals(0, unconditioned.get("appliesTo").size());
+
+        JsonNode conditioned = manifest.get("assets").get(1);
+        assertTrue(conditioned.get("appliesTo").isArray());
+        assertEquals(2, conditioned.get("appliesTo").size());
+        assertEquals("OC_EXT_TIRE_21", conditioned.get("appliesTo").get(0).asText());
+        assertEquals("OC_EXT_WHEEL_BLACK", conditioned.get("appliesTo").get(1).asText());
+        Files.deleteIfExists(result.getFile());
+    }
+
+    @Test
     @DisplayName("同 packageId 重建字节稳定（条目时间戳取资源包创建时间）")
     void rebuildProducesIdenticalBytes() throws Exception {
         VehicleBodyPackageZipBuildResult first = builder.build(packageWithTwoItems());

@@ -7,6 +7,7 @@ import net.hwyz.iov.cloud.edd.mdm.service.application.port.gateway.VehicleBodyOb
 import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyPackagePublishConflictException;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.aggregate.VehicleBodyPackage;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.entity.VehicleBodyPackageItem;
+import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyOverlayCondition;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.service.policy.VehicleBodySnapshotPolicy;
 import net.hwyz.iov.cloud.edd.mdm.service.infrastructure.config.VehicleBodyPackageProperties;
 import org.springframework.stereotype.Component;
@@ -29,12 +30,13 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 /**
- * 车型车体图资源包 ZIP 构建器（Product 子域，MDM-DSN-CR-042 F32 / §4.4）
+ * 车型车体图资源包 ZIP 构建器（Product 子域，MDM-DSN-CR-042 F32 / §4.4；MDM-DSN-CR-043 §11.4）
  * <p>
  * 全程流式写入本地临时文件，禁止把整包或整图加载进内存：
  * - 每个条目按快照冻结的源对象地址读取并实际计算逐文件 SHA-256；
  * - 条目路径一律由 {@link VehicleBodySnapshotPolicy} 生成，原始文件名不进入 ZIP；
- * - manifest.json 固定位于根目录，字段顺序固定，条目时间戳取资源包创建时间，保证同 packageId 重建字节稳定；
+ * - manifest.json 固定位于根目录，schemaVersion=2，字段顺序固定，每个资源项输出 appliesTo（无条件下为空数组），
+ *   条目时间戳取资源包创建时间，保证同 packageId 重建字节稳定；
  * - 整包 SHA-256 在写出过程中同步计算，不依赖 OSS ETag。
  *
  * @author hwyz_leo
@@ -45,9 +47,9 @@ import java.util.zip.ZipOutputStream;
 public class VehicleBodyPackageZipBuilder {
 
     /**
-     * manifest schema 版本
+     * manifest schema 版本（CR-043 起为 2，新增 appliesTo）
      */
-    public static final int MANIFEST_SCHEMA_VERSION = 1;
+    public static final int MANIFEST_SCHEMA_VERSION = 2;
 
     private static final int BUFFER_SIZE = 8192;
 
@@ -154,6 +156,7 @@ public class VehicleBodyPackageZipBuilder {
             node.put("stateCode", item.getStateCode() == null ? null : item.getStateCode().name());
             node.put("assetRole", item.getAssetRole() == null ? null : item.getAssetRole().name());
             node.put("sortOrder", item.getSortOrder());
+            node.put("appliesTo", appliesToOf(item.getAppliesToOptionCodes()));
             node.put("path", item.getPackagePath());
             node.put("contentType", item.getContentType());
             node.put("sizeBytes", item.getSizeBytes());
@@ -166,8 +169,7 @@ public class VehicleBodyPackageZipBuilder {
         return objectMapper.writeValueAsBytes(manifest);
     }
 
-    private ZipEntry createEntry(String path, long fixedTimestamp) {
-        ZipEntry entry = new ZipEntry(path);
+    private ZipEntry createEntry(String path, long fixedTimestamp) {        ZipEntry entry = new ZipEntry(path);
         entry.setTime(fixedTimestamp);
         return entry;
     }
@@ -187,6 +189,17 @@ public class VehicleBodyPackageZipBuilder {
 
     private static long truncateToSecond(Date date) {
         return date.getTime() / 1000L * 1000L;
+    }
+
+    /**
+     * 快照项冻结的适用选装条件转 manifest 数组，无条件下返回空数组。
+     *
+     * @param json 规范化 JSON 数组串
+     * @return 条件码列表
+     */
+    private static List<String> appliesToOf(String json) {
+        VehicleBodyOverlayCondition condition = VehicleBodyOverlayCondition.restore(json);
+        return condition == null ? List.of() : condition.getOptionCodes();
     }
 
     private static MessageDigest sha256() {

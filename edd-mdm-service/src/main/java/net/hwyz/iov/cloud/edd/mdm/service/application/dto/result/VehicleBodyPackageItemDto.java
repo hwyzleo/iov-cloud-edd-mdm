@@ -53,6 +53,10 @@ public class VehicleBodyPackageItemDto {
      */
     private Integer sortOrder;
     /**
+     * 发布时冻结的适用外饰选装条件 Option Code（升序，无条件为空列表），MDM-DSN-CR-043 §11.6
+     */
+    private java.util.List<String> appliesToOptionCodes;
+    /**
      * 源对象标识
      */
     private String sourceObjectId;

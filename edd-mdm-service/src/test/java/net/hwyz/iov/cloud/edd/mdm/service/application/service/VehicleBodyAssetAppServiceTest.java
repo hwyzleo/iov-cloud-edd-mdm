@@ -1,6 +1,7 @@
 package net.hwyz.iov.cloud.edd.mdm.service.application.service;
 
 import net.hwyz.iov.cloud.edd.mdm.service.application.dto.cmd.VehicleBodyAssetReplaceCmd;
+import net.hwyz.iov.cloud.edd.mdm.service.application.dto.cmd.VehicleBodyAssetUpdateCmd;
 import net.hwyz.iov.cloud.edd.mdm.service.application.dto.cmd.VehicleBodyAssetUploadCmd;
 import net.hwyz.iov.cloud.edd.mdm.service.application.dto.result.VehicleBodyAssetDto;
 import net.hwyz.iov.cloud.edd.mdm.service.application.dto.result.VehicleBodyAssetUploadResultDto;
@@ -9,6 +10,7 @@ import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyAssetDimen
 import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyAssetFileInvalidException;
 import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyAssetStateInvalidException;
 import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyOssUnavailableException;
+import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyOverlayConditionConflictException;
 import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyStateOrRoleInvalidException;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.aggregate.VehicleBodyAsset;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyAssetRole;
@@ -16,10 +18,12 @@ import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyAs
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyDimensions;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyImageObject;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyImageUploadTicket;
+import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyOverlayCondition;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyState;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyViewCode;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.VehicleBodyAssetRepository;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.service.VehicleBodyReferenceResolver;
+import net.hwyz.iov.cloud.edd.mdm.service.infrastructure.config.VehicleBodyOverlayProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -28,17 +32,22 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -66,7 +75,8 @@ class VehicleBodyAssetAppServiceTest {
     @BeforeEach
     void setUp() {
         appService = new VehicleBodyAssetAppService(vehicleBodyAssetRepository, vehicleBodyImageGateway,
-                vehicleBodyReferenceResolver, new VehicleBodyOperatorResolver());
+                vehicleBodyReferenceResolver, new VehicleBodyOverlayProperties(),
+                new VehicleBodyOperatorResolver());
     }
 
     @Test
@@ -221,6 +231,70 @@ class VehicleBodyAssetAppServiceTest {
         when(vehicleBodyAssetRepository.findById(404L)).thenReturn(Optional.empty());
         assertThrows(net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyAssetNotExistException.class,
                 () -> appService.getAsset(404L));
+    }
+
+    @Test
+    @DisplayName("OVERLAY 创建携带适用选装条件：落库固化条件，FULL_IMAGE 携带条件在调用 OSS 前被拒（812158）")
+    void createUploadCarriesOverlayCondition() {
+        when(vehicleBodyAssetRepository.existsByDimensionHashExcluding(anyString(), eq(null))).thenReturn(false);
+        when(vehicleBodyImageGateway.generateUpload(anyString(), anyString(), anyLong())).thenReturn(ticket());
+        when(vehicleBodyAssetRepository.save(any(VehicleBodyAsset.class), eq("CREATE"), anyString()))
+                .thenAnswer(invocation -> {
+                    VehicleBodyAsset asset = invocation.getArgument(0);
+                    asset.setId(91L);
+                    return asset;
+                });
+
+        VehicleBodyAssetUploadCmd overlayCmd = uploadCmd();
+        overlayCmd.setAssetRole("OVERLAY");
+        overlayCmd.setSortOrder(2);
+        overlayCmd.setAppliesToOptionCodes(List.of("OC_EXT_WHEEL_BLACK", "OC_EXT_TIRE_21"));
+
+        appService.createUpload(overlayCmd);
+
+        ArgumentCaptor<VehicleBodyAsset> captor = ArgumentCaptor.forClass(VehicleBodyAsset.class);
+        verify(vehicleBodyAssetRepository).save(captor.capture(), eq("CREATE"), eq("tester"));
+        VehicleBodyAsset saved = captor.getValue();
+        assertEquals("[\"OC_EXT_TIRE_21\",\"OC_EXT_WHEEL_BLACK\"]", saved.getAppliesToOptionCodes(),
+                "条件 JSON 必须经规范化（升序）后落库");
+        assertEquals(2, saved.getAppliesToCount());
+        assertNotNull(saved.getAppliesToHash());
+        assertEquals(VehicleBodyDimensions.sha256Hex(saved.getAppliesToOptionCodes()), saved.getAppliesToHash());
+
+        VehicleBodyAssetUploadCmd fullImageCmd = uploadCmd();
+        fullImageCmd.setAppliesToOptionCodes(List.of("OC_EXT_WHEEL_BLACK"));
+        assertThrows(VehicleBodyOverlayConditionConflictException.class,
+                () -> appService.createUpload(fullImageCmd));
+        verify(vehicleBodyImageGateway, times(1)).generateUpload(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("修改元数据：空条件数组清空条件，null 保持原条件")
+    void updateMetadataMergesOverlayCondition() {
+        VehicleBodyOverlayCondition condition = VehicleBodyOverlayCondition.of(List.of("OC_EXT_WHEEL_BLACK"), 5);
+        VehicleBodyDimensions conditioned = VehicleBodyDimensions.of(MODEL, null, COLOR,
+                VehicleBodyViewCode.MAIN, VehicleBodyState.NORMAL, VehicleBodyAssetRole.OVERLAY, 1, condition);
+        VehicleBodyAsset asset = VehicleBodyAsset.createDraft(conditioned, "o.png", "image/png", 512L, null, null,
+                null, "tester");
+        asset.setId(5L);
+        when(vehicleBodyAssetRepository.findById(5L)).thenReturn(Optional.of(asset));
+        when(vehicleBodyAssetRepository.existsByDimensionHashExcluding(anyString(), anyLong())).thenReturn(false);
+        when(vehicleBodyAssetRepository.save(any(VehicleBodyAsset.class), eq("UPDATE"), anyString()))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        VehicleBodyAssetUpdateCmd keepCmd = new VehicleBodyAssetUpdateCmd();
+        keepCmd.setDescription("改说明");
+        keepCmd.setOperator("tester");
+        appService.updateMetadata(5L, keepCmd);
+        assertEquals(condition.getJson(), asset.getAppliesToOptionCodes(), "null 条件表示不修改");
+
+        VehicleBodyAssetUpdateCmd clearCmd = new VehicleBodyAssetUpdateCmd();
+        clearCmd.setAppliesToOptionCodes(List.of());
+        clearCmd.setOperator("tester");
+        appService.updateMetadata(5L, clearCmd);
+        assertNull(asset.getAppliesToOptionCodes());
+        assertEquals(0, asset.getAppliesToCount());
+        assertNotEquals(condition.getHash(), asset.getAppliesToHash());
     }
 
     private VehicleBodyAssetUploadCmd uploadCmd() {

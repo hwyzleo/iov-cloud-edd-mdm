@@ -21,10 +21,12 @@ import net.hwyz.iov.cloud.edd.mdm.service.domain.model.aggregate.VehicleBodyAsse
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyAssetRole;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyDimensions;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyImageUploadTicket;
+import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyOverlayCondition;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyState;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyViewCode;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.VehicleBodyAssetRepository;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.service.VehicleBodyReferenceResolver;
+import net.hwyz.iov.cloud.edd.mdm.service.infrastructure.config.VehicleBodyOverlayProperties;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,10 +34,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 /**
- * 车型车体图资源应用服务（Product 子域，MDM-DSN-CR-042 US-138 / F30）
+ * 车型车体图资源应用服务（Product 子域，MDM-DSN-CR-042 US-138 / F30；MDM-DSN-CR-043 US-141）
  * <p>
  * 编排 EDD-OSS 图片上传票据、完成确认、替换与资源生命周期；预签名 uploadUrl 只在响应中返回，
  * 不落库、不进入历史快照、不写日志。OSS 网络调用不持有数据库长事务。
+ * OVERLAY 的适用外饰选装条件在创建与元数据修改时透传、校验并参与维度摘要。
  *
  * @author hwyz_leo
  */
@@ -47,6 +50,7 @@ public class VehicleBodyAssetAppService {
     private final VehicleBodyAssetRepository vehicleBodyAssetRepository;
     private final VehicleBodyImageGateway vehicleBodyImageGateway;
     private final VehicleBodyReferenceResolver vehicleBodyReferenceResolver;
+    private final VehicleBodyOverlayProperties vehicleBodyOverlayProperties;
     private final VehicleBodyOperatorResolver vehicleBodyOperatorResolver;
 
     /**
@@ -60,7 +64,7 @@ public class VehicleBodyAssetAppService {
         String operator = vehicleBodyOperatorResolver.resolve(cmd.getOperator());
         VehicleBodyDimensions dimensions = dimensionsOf(cmd.getModelCode(), cmd.getVariantCode(),
                 cmd.getBodyColorOptionCode(), cmd.getViewCode(), cmd.getStateCode(), cmd.getAssetRole(),
-                cmd.getSortOrder());
+                cmd.getSortOrder(), cmd.getAppliesToOptionCodes());
         validateReferences(dimensions);
         assertDimensionAvailable(dimensions.hash(), null);
 
@@ -71,8 +75,9 @@ public class VehicleBodyAssetAppService {
                 cmd.getContentType(), cmd.getSizeBytes());
         asset.attachPendingUpload(ticket, operator);
         VehicleBodyAsset saved = persist(asset, "CREATE", operator);
-        log.info("创建车型车体图资源 id={}, model={}, color={}, state={}, role={}", saved.getId(),
-                saved.getModelCode(), saved.getBodyColorOptionCode(), saved.getStateCode(), saved.getAssetRole());
+        log.info("创建车型车体图资源 id={}, model={}, color={}, state={}, role={}, appliesTo={}", saved.getId(),
+                saved.getModelCode(), saved.getBodyColorOptionCode(), saved.getStateCode(), saved.getAssetRole(),
+                saved.getAppliesToOptionCodes());
         return VehicleBodyAssetUploadResultDto.builder()
                 .asset(VehicleBodyDomainAssembler.toDto(saved))
                 .objectId(ticket.getObjectId())
@@ -179,7 +184,8 @@ public class VehicleBodyAssetAppService {
                     firstNonBlank(cmd.getViewCode(), nameOf(asset.getViewCode())),
                     firstNonBlank(cmd.getStateCode(), nameOf(asset.getStateCode())),
                     firstNonBlank(cmd.getAssetRole(), nameOf(asset.getAssetRole())),
-                    cmd.getSortOrder() == null ? asset.getSortOrder() : cmd.getSortOrder());
+                    cmd.getSortOrder() == null ? asset.getSortOrder() : cmd.getSortOrder(),
+                    mergeAppliesToOptionCodes(cmd, asset));
             validateReferences(dimensions);
             assertDimensionAvailable(dimensions.hash(), id);
         }
@@ -253,7 +259,7 @@ public class VehicleBodyAssetAppService {
         VehicleBodyAssetQuery actual = normalize(query);
         return vehicleBodyAssetRepository.findAll(actual.getPage(), actual.getSize(), actual.getModelCode(),
                         actual.getVariantCode(), actual.getBodyColorOptionCode(), actual.getStateCode(),
-                        actual.getAssetRole(), actual.getStatus()).stream()
+                        actual.getAssetRole(), actual.getStatus(), actual.getOptionCode()).stream()
                 .map(VehicleBodyDomainAssembler::toDto)
                 .toList();
     }
@@ -267,7 +273,8 @@ public class VehicleBodyAssetAppService {
     public long countAssets(VehicleBodyAssetQuery query) {
         VehicleBodyAssetQuery actual = normalize(query);
         return vehicleBodyAssetRepository.count(actual.getModelCode(), actual.getVariantCode(),
-                actual.getBodyColorOptionCode(), actual.getStateCode(), actual.getAssetRole(), actual.getStatus());
+                actual.getBodyColorOptionCode(), actual.getStateCode(), actual.getAssetRole(), actual.getStatus(),
+                actual.getOptionCode());
     }
 
     /**
@@ -328,11 +335,12 @@ public class VehicleBodyAssetAppService {
         if (dimensions.getBodyColorOptionCode() != null) {
             vehicleBodyReferenceResolver.validateBodyColor(dimensions.getBodyColorOptionCode());
         }
+        vehicleBodyReferenceResolver.validateOverlayConditions(dimensions.getAppliesToOptionCodes());
     }
 
     private VehicleBodyDimensions dimensionsOf(String modelCode, String variantCode, String bodyColorOptionCode,
                                                String viewCode, String stateCode, String assetRole,
-                                               Integer sortOrder) {
+                                               Integer sortOrder, List<String> appliesToOptionCodes) {
         VehicleBodyViewCode view = VehicleBodyViewCode.fromValue(blankToDefault(viewCode, VehicleBodyViewCode.MAIN.name()))
                 .orElseThrow(() -> new VehicleBodyStateOrRoleInvalidException("视角取值非法: " + viewCode));
         VehicleBodyState state = VehicleBodyState.fromValue(blankToDefault(stateCode,
@@ -340,13 +348,31 @@ public class VehicleBodyAssetAppService {
                 .orElseThrow(() -> new VehicleBodyStateOrRoleInvalidException("车体状态取值非法: " + stateCode));
         VehicleBodyAssetRole role = VehicleBodyAssetRole.fromValue(assetRole)
                 .orElseThrow(() -> new VehicleBodyStateOrRoleInvalidException("资源形态取值非法: " + assetRole));
-        return VehicleBodyDimensions.of(modelCode, variantCode, bodyColorOptionCode, view, state, role, sortOrder);
+        VehicleBodyOverlayCondition overlayCondition = VehicleBodyOverlayCondition.of(appliesToOptionCodes,
+                vehicleBodyOverlayProperties.getMaxOptionCodes());
+        return VehicleBodyDimensions.of(modelCode, variantCode, bodyColorOptionCode, view, state, role, sortOrder,
+                overlayCondition);
+    }
+
+    /**
+     * 修改命令的条件合并语义：null 表示保持不变，空集合表示清空，非空表示替换。
+     *
+     * @param cmd   修改命令
+     * @param asset 当前资源
+     * @return 合并后的条件码
+     */
+    private static List<String> mergeAppliesToOptionCodes(VehicleBodyAssetUpdateCmd cmd, VehicleBodyAsset asset) {
+        if (cmd.getAppliesToOptionCodes() != null) {
+            return cmd.getAppliesToOptionCodes();
+        }
+        VehicleBodyOverlayCondition current = asset.overlayCondition();
+        return current == null ? null : current.getOptionCodes();
     }
 
     private static boolean hasAnyDimensionInput(VehicleBodyAssetUpdateCmd cmd) {
         return cmd.getModelCode() != null || cmd.getVariantCode() != null || cmd.getBodyColorOptionCode() != null
                 || cmd.getViewCode() != null || cmd.getStateCode() != null || cmd.getAssetRole() != null
-                || cmd.getSortOrder() != null;
+                || cmd.getSortOrder() != null || cmd.getAppliesToOptionCodes() != null;
     }
 
     private static VehicleBodyAssetQuery normalize(VehicleBodyAssetQuery query) {

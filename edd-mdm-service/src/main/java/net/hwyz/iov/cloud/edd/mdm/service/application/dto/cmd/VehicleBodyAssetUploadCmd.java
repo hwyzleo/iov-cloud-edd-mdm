@@ -45,6 +45,10 @@ public class VehicleBodyAssetUploadCmd {
      */
     private Integer sortOrder;
     /**
+     * 适用外饰选装 Option Code 集合（MDM-DSN-CR-043 §11.6）；FULL_IMAGE 不得传入
+     */
+    private java.util.List<String> appliesToOptionCodes;
+    /**
      * 原始文件名，仅元数据
      */
     private String originalFilename;

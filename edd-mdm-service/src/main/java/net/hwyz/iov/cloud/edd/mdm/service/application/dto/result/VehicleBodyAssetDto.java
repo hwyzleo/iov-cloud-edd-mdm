@@ -53,6 +53,14 @@ public class VehicleBodyAssetDto {
      */
     private Integer sortOrder;
     /**
+     * 适用外饰选装条件 Option Code（升序，无条件为空列表），MDM-DSN-CR-043 §11.6
+     */
+    private java.util.List<String> appliesToOptionCodes;
+    /**
+     * 适用外饰选装条件码数量，无条件为 0
+     */
+    private Integer appliesToCount;
+    /**
      * 上传状态
      */
     private String uploadStatus;

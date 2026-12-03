@@ -1,9 +1,14 @@
 package net.hwyz.iov.cloud.edd.mdm.service.domain.service.policy;
 
+import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyOverlayConditionConflictException;
+import net.hwyz.iov.cloud.edd.mdm.service.domain.model.aggregate.OptionCode;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.aggregate.VehicleBodyAsset;
+import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.OptionCodeStatus;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyAssetRole;
+import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyOverlayCondition;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyState;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyViewCode;
+import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.OptionCodeRepository;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.VehicleBodyAssetRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -12,10 +17,12 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -39,6 +46,9 @@ class VehicleBodyResolutionPolicyTest {
 
     @Mock
     private VehicleBodyAssetRepository vehicleBodyAssetRepository;
+
+    @Mock
+    private OptionCodeRepository optionCodeRepository;
 
     @InjectMocks
     private VehicleBodyResolutionPolicy policy;
@@ -140,6 +150,114 @@ class VehicleBodyResolutionPolicyTest {
                 VehicleBodyState.NORMAL, VehicleBodyAssetRole.FULL_IMAGE)).thenReturn(Optional.of(hit));
         assertEquals(VehicleBodyState.NORMAL,
                 policy.resolveFullImage(MODEL, null, COLOR, null).orElseThrow().getStateCode());
+    }
+
+    @Test
+    @DisplayName("叠加层：条件全命中才叠加，无条件层对任意配置生效")
+    void resolveOverlayRequiresAllConditionCodes() {
+        VehicleBodyAsset noCondition = overlay(1L, 1, null);
+        VehicleBodyAsset blackWheel = overlay(2L, 2, conditionOf("OC_EXT_WHEEL_BLACK"));
+        VehicleBodyAsset nightPackage = overlay(3L, 3, conditionOf("OC_EXT_STYLE_NIGHT", "OC_EXT_CALIPER_RED"));
+        when(vehicleBodyAssetRepository.findActiveOverlays(MODEL, COLOR))
+                .thenReturn(List.of(noCondition, blackWheel, nightPackage));
+        when(optionCodeRepository.findByCodes(any())).thenReturn(List.of(
+                optionCode("OC_EXT_WHEEL_BLACK", "OF_EXT_WHEEL"),
+                optionCode("OC_EXT_STYLE_NIGHT", "OF_EXT_STYLE_PACKAGE"),
+                optionCode("OC_EXT_CALIPER_RED", "OF_EXT_CALIPER_COLOR")));
+
+        List<VehicleBodyAsset> matched = policy.resolveOverlay(MODEL, null, COLOR, VehicleBodyState.NORMAL,
+                List.of("OC_EXT_WHEEL_BLACK", "OC_EXT_STYLE_NIGHT", "OC_EXT_CALIPER_RED"));
+        assertEquals(List.of(1L, 2L, 3L), matched.stream().map(VehicleBodyAsset::getId).toList());
+
+        List<VehicleBodyAsset> partial = policy.resolveOverlay(MODEL, null, COLOR, VehicleBodyState.NORMAL,
+                List.of("OC_EXT_WHEEL_BLACK"));
+        assertEquals(List.of(1L, 2L), partial.stream().map(VehicleBodyAsset::getId).toList(),
+                "组合层未被完全命中时不得叠加");
+    }
+
+    @Test
+    @DisplayName("叠加层：车辆选装集合为空时只叠加无条件层")
+    void resolveOverlayWithoutVehicleOptionsKeepsOnlyUnconditional() {
+        when(vehicleBodyAssetRepository.findActiveOverlays(MODEL, COLOR)).thenReturn(List.of(
+                overlay(1L, 1, null), overlay(2L, 2, conditionOf("OC_EXT_WHEEL_BLACK"))));
+        when(optionCodeRepository.findByCodes(any())).thenReturn(List.of(
+                optionCode("OC_EXT_WHEEL_BLACK", "OF_EXT_WHEEL")));
+
+        List<VehicleBodyAsset> matched = policy.resolveOverlay(MODEL, null, COLOR, VehicleBodyState.NORMAL, null);
+        assertEquals(List.of(1L), matched.stream().map(VehicleBodyAsset::getId).toList());
+    }
+
+    @Test
+    @DisplayName("叠加层：同族互斥只取 sortOrder 最小的一条")
+    void resolveOverlayKeepsSmallestSortOrderWithinSameFamily() {
+        VehicleBodyAsset silver = overlay(1L, 5, conditionOf("OC_EXT_WHEEL_SILVER"));
+        VehicleBodyAsset black = overlay(2L, 1, conditionOf("OC_EXT_WHEEL_BLACK"));
+        when(vehicleBodyAssetRepository.findActiveOverlays(MODEL, COLOR)).thenReturn(List.of(black, silver));
+        when(optionCodeRepository.findByCodes(any())).thenReturn(List.of(
+                optionCode("OC_EXT_WHEEL_SILVER", "OF_EXT_WHEEL"),
+                optionCode("OC_EXT_WHEEL_BLACK", "OF_EXT_WHEEL")));
+
+        List<VehicleBodyAsset> matched = policy.resolveOverlay(MODEL, null, COLOR, VehicleBodyState.NORMAL,
+                List.of("OC_EXT_WHEEL_SILVER", "OC_EXT_WHEEL_BLACK"));
+        assertEquals(1, matched.size());
+        assertEquals(2L, matched.get(0).getId(), "同族互斥必须取 sortOrder 最小的层");
+    }
+
+    @Test
+    @DisplayName("叠加层：同族且 sortOrder 相同无法判定时返回 812158")
+    void resolveOverlayRejectsAmbiguousSameFamilyAndSortOrder() {
+        VehicleBodyAsset silver = overlay(1L, 2, conditionOf("OC_EXT_WHEEL_SILVER"));
+        VehicleBodyAsset black = overlay(2L, 2, conditionOf("OC_EXT_WHEEL_BLACK"));
+        when(vehicleBodyAssetRepository.findActiveOverlays(MODEL, COLOR)).thenReturn(List.of(black, silver));
+        when(optionCodeRepository.findByCodes(any())).thenReturn(List.of(
+                optionCode("OC_EXT_WHEEL_SILVER", "OF_EXT_WHEEL"),
+                optionCode("OC_EXT_WHEEL_BLACK", "OF_EXT_WHEEL")));
+
+        assertThrows(VehicleBodyOverlayConditionConflictException.class,
+                () -> policy.resolveOverlay(MODEL, null, COLOR, VehicleBodyState.NORMAL,
+                        List.of("OC_EXT_WHEEL_SILVER", "OC_EXT_WHEEL_BLACK")));
+    }
+
+    @Test
+    @DisplayName("叠加层：只解析目标状态与目标版本的层")
+    void resolveOverlayFiltersByStateAndVariant() {
+        VehicleBodyAsset variantLayer = overlay(1L, 1, null);
+        variantLayer.setVariantCode(VARIANT);
+        VehicleBodyAsset otherVariant = overlay(2L, 2, null);
+        otherVariant.setVariantCode("VARIANT_OTHER");
+        VehicleBodyAsset hoodOpen = overlay(3L, 3, null);
+        hoodOpen.setStateCode(VehicleBodyState.HOOD_OPEN);
+        when(vehicleBodyAssetRepository.findActiveOverlays(MODEL, COLOR))
+                .thenReturn(List.of(variantLayer, otherVariant, hoodOpen));
+
+        List<VehicleBodyAsset> matched = policy.resolveOverlay(MODEL, VARIANT, COLOR, VehicleBodyState.NORMAL,
+                List.of());
+        assertEquals(List.of(1L), matched.stream().map(VehicleBodyAsset::getId).toList());
+    }
+
+    private VehicleBodyOverlayCondition conditionOf(String... codes) {
+        return VehicleBodyOverlayCondition.of(List.of(codes), 5);
+    }
+
+    private OptionCode optionCode(String code, String optionFamilyCode) {
+        return OptionCode.builder().code(code).optionFamilyCode(optionFamilyCode)
+                .status(OptionCodeStatus.ACTIVE).build();
+    }
+
+    private VehicleBodyAsset overlay(Long id, int sortOrder, VehicleBodyOverlayCondition condition) {
+        VehicleBodyOverlayCondition actual = condition;
+        return VehicleBodyAsset.builder()
+                .id(id)
+                .modelCode(MODEL)
+                .bodyColorOptionCode(COLOR)
+                .viewCode(VehicleBodyViewCode.MAIN)
+                .stateCode(VehicleBodyState.NORMAL)
+                .assetRole(VehicleBodyAssetRole.OVERLAY)
+                .sortOrder(sortOrder)
+                .appliesToOptionCodes(actual == null ? null : actual.getJson())
+                .appliesToHash(actual == null ? null : actual.getHash())
+                .appliesToCount(actual == null ? 0 : actual.size())
+                .build();
     }
 
     private VehicleBodyAsset asset(Long id, String variantCode, VehicleBodyState state) {
