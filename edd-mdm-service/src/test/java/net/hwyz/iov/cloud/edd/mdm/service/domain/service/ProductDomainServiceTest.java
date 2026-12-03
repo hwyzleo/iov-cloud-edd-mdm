@@ -55,6 +55,8 @@ class ProductDomainServiceTest {
     @Mock
     private VariantRepository variantRepository;
     @Mock
+    private VehicleBodyAssetRepository vehicleBodyAssetRepository;
+    @Mock
     private VariantOptionCodeBindingRepository variantOptionCodeBindingRepository;
     @Mock
     private ConfigurationRepository configurationRepository;
@@ -75,6 +77,7 @@ class ProductDomainServiceTest {
                 optionCodeRepository,
                 modelRepository,
                 variantRepository,
+                vehicleBodyAssetRepository,
                 variantOptionCodeBindingRepository,
                 configurationRepository,
                 configurationSeqRepository,

@@ -4,6 +4,7 @@ import net.hwyz.iov.cloud.edd.mdm.service.common.exception.BrandHasActiveChildre
 import net.hwyz.iov.cloud.edd.mdm.service.common.exception.CarLineHasActiveChildrenException;
 import net.hwyz.iov.cloud.edd.mdm.service.common.exception.ConfigurationSeqOverflowException;
 import net.hwyz.iov.cloud.edd.mdm.service.common.exception.ModelHasActiveChildrenException;
+import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyReferenceExistsException;
 import net.hwyz.iov.cloud.edd.mdm.service.common.exception.OptionFamilyCategoryPrefixMismatchException;
 import net.hwyz.iov.cloud.edd.mdm.service.common.exception.OptionFamilyCodeFormatInvalidException;
 import net.hwyz.iov.cloud.edd.mdm.service.common.exception.OptionFamilyHasActiveChildrenException;
@@ -40,6 +41,7 @@ import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.OptionCodeRepository
 import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.OptionFamilyRepository;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.PlatformRepository;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.VariantRepository;
+import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.VehicleBodyAssetRepository;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.VariantOptionCodeBindingRepository;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.service.policy.OptionFamilyCodePolicy;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.service.policy.OptionFamilyNamePolicy;
@@ -68,6 +70,7 @@ public class ProductDomainService {
     private final OptionCodeRepository optionCodeRepository;
     private final ModelRepository modelRepository;
     private final VariantRepository variantRepository;
+    private final VehicleBodyAssetRepository vehicleBodyAssetRepository;
     private final VariantOptionCodeBindingRepository variantOptionCodeBindingRepository;
     private final ConfigurationRepository configurationRepository;
     private final ConfigurationSeqRepository configurationSeqRepository;
@@ -744,6 +747,10 @@ public class ProductDomainService {
         if (variantRepository.existsByModelCodeAndStatusActive(code)) {
             throw new ModelHasActiveChildrenException(code, 1);
         }
+        // CR-042：被有效车型车体图资源引用时禁止停用
+        if (vehicleBodyAssetRepository.existsByModelCode(code)) {
+            throw new VehicleBodyReferenceExistsException("Model " + code + " 被车型车体图资源引用");
+        }
 
         model.deactivate(modifyBy);
         return modelRepository.save(model, "DEACTIVATE");
@@ -755,6 +762,10 @@ public class ProductDomainService {
     public void deleteModel(String code, String modifyBy) {
         Model model = modelRepository.findByCode(code)
                 .orElseThrow(() -> new BrandNotFoundException("车型不存在: " + code));
+        // CR-042：被有效车型车体图资源引用时禁止删除
+        if (vehicleBodyAssetRepository.existsByModelCode(code)) {
+            throw new VehicleBodyReferenceExistsException("Model " + code + " 被车型车体图资源引用");
+        }
         model.delete(modifyBy);
         modelRepository.save(model, null);
     }
@@ -839,6 +850,10 @@ public class ProductDomainService {
         if (configurationRepository.existsByVariantCodeAndStatusActive(code)) {
             throw new VariantHasActiveChildrenException(code, 1);
         }
+        // CR-042：被有效车型车体图资源引用时禁止停用
+        if (vehicleBodyAssetRepository.existsByVariantCode(code)) {
+            throw new VehicleBodyReferenceExistsException("Variant " + code + " 被车型车体图资源引用");
+        }
 
         variant.deactivate(modifyBy);
         return variantRepository.save(variant, "DEACTIVATE");
@@ -850,6 +865,10 @@ public class ProductDomainService {
     public void deleteVariant(String code, String modifyBy) {
         Variant variant = variantRepository.findByCode(code)
                 .orElseThrow(() -> new BrandNotFoundException("版本不存在: " + code));
+        // CR-042：被有效车型车体图资源引用时禁止删除
+        if (vehicleBodyAssetRepository.existsByVariantCode(code)) {
+            throw new VehicleBodyReferenceExistsException("Variant " + code + " 被车型车体图资源引用");
+        }
         variant.delete(modifyBy);
         variantRepository.save(variant, null);
     }

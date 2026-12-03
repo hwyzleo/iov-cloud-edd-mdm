@@ -15,6 +15,18 @@
 - 参考 Notion Page ID: 37d0ec7a4b928056b24bd7613ab31d28
 - 变更记录 Notion Page ID: 37f0ec7a4b9280edae2dead70c6b10aa
 
+# 当前项目系统架构文档
+- 参考 Notion Page ID: 4120ec7a4b928020b088d809e8658c35
+
+# 当前项目功能架构文档
+- 参考 Notion Page ID: 42a0ec7a4b9280a8a174c57f4ea36cf9
+
+# 当前项目数据库文档
+- 参考 Notion Page ID: 42a0ec7a4b9280fcbe03c4f3fb65404c
+
+# 当前项目错误码文档
+- 参考 Notion Page ID: 42a0ec7a4b928061b069fdf886a0696d
+
 # graphify
 
 This project has a graphify knowledge graph at graphify-out/.

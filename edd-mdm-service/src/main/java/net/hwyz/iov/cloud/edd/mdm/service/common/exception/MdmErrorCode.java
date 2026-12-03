@@ -45,6 +45,23 @@ public enum MdmErrorCode implements ErrorCode {
     OPTION_CODE_FAMILY_PREFIX_MISMATCH("812128", "选项码 code 派生主干与所属选项族不一致"),
     CONFIGURATION_NAME_TOO_LONG("812129", "配置名称/本地化名称超过512字符上限"),
 
+    // Product子域 - 车型 2D 车体图资源与离线资源包 (812143-812156，CR-042)
+    // 说明：CR-042 设计初稿拟用 812129~812142，但 812129 已被 CR-033 占用，故整体顺延至 812143~812156
+    VEHICLE_BODY_ASSET_NOT_EXIST("812143", "车型车体图资源不存在"),
+    VEHICLE_BODY_ASSET_DIMENSION_CONFLICT("812144", "车型车体图资源维度重复或冲突"),
+    VEHICLE_BODY_MODEL_VARIANT_INVALID("812145", "引用的 Model/Variant 不存在、非 ACTIVE 或归属不符"),
+    VEHICLE_BODY_COLOR_OPTION_INVALID("812146", "车身颜色 Option Code 无效、非 ACTIVE 或不属于 OF_EXT_BODY_COLOR"),
+    VEHICLE_BODY_ASSET_STATE_INVALID("812147", "当前上传或生命周期状态不允许该操作"),
+    VEHICLE_BODY_STATE_OR_ROLE_INVALID("812148", "车体状态、视角、资源形态或排序非法"),
+    VEHICLE_BODY_PACKAGE_INCOMPLETE("812149", "缺少 Model+Color+MAIN+NORMAL+FULL_IMAGE 的 ACTIVE 资源"),
+    VEHICLE_BODY_PACKAGE_PUBLISH_CONFLICT("812150", "资源包发布幂等或并发冲突"),
+    VEHICLE_BODY_COLOR_UNRESOLVED("812151", "无法从 Configuration 或显式参数确定有效唯一车身颜色"),
+    VEHICLE_BODY_ASSET_FILE_INVALID("812152", "文件声明、格式或大小非法"),
+    VEHICLE_BODY_ASSET_HISTORY_NOT_EXIST("812153", "车体图历史快照不存在"),
+    VEHICLE_BODY_OSS_UNAVAILABLE("812154", "EDD-OSS 图片或私有资源包服务不可用"),
+    VEHICLE_BODY_PACKAGE_NOT_READY("812155", "资源包不存在或当前无 READY 包"),
+    VEHICLE_BODY_REFERENCE_EXISTS("812156", "Model/Variant/OptionCode 被车体图资源引用，禁止停用或删除"),
+
     // ==================== EEAD 子域 (8123XX) ====================
     VEHICLE_NODE_NOT_EXIST("812301", "车载节点不存在"),
     VEHICLE_NODE_CODE_EXIST("812302", "车载节点 nodeCode 已存在"),

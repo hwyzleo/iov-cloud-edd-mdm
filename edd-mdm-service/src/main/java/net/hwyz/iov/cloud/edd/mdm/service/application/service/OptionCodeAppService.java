@@ -14,6 +14,7 @@ import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.OptionCodeSta
 import net.hwyz.iov.cloud.edd.mdm.service.domain.exception.DuplicateCodeException;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.OptionCodeRepository;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.OptionFamilyRepository;
+import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.VehicleBodyAssetRepository;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.VariantOptionCodeBindingRepository;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.ConfigurationOptionCodeBindingRepository;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.service.policy.OptionCodeCodePolicy;
@@ -21,6 +22,7 @@ import net.hwyz.iov.cloud.edd.mdm.service.domain.model.aggregate.OptionFamily;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.OptionFamilyStatus;
 import net.hwyz.iov.cloud.edd.mdm.service.common.exception.MdmBaseException;
 import net.hwyz.iov.cloud.edd.mdm.service.common.exception.MdmErrorCode;
+import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyReferenceExistsException;
 import net.hwyz.iov.cloud.framework.security.util.SecurityUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,6 +44,7 @@ public class OptionCodeAppService {
     private final OptionFamilyRepository optionFamilyRepository;
     private final VariantOptionCodeBindingRepository variantOptionCodeBindingRepository;
     private final ConfigurationOptionCodeBindingRepository configurationOptionCodeBindingRepository;
+    private final VehicleBodyAssetRepository vehicleBodyAssetRepository;
     private final OptionCodeCodePolicy optionCodeCodePolicy;
     private final OutboxService outboxService;
 
@@ -114,6 +117,11 @@ public class OptionCodeAppService {
         OptionCode optionCode = optionCodeRepository.findByCode(code)
                 .orElseThrow(() -> new IllegalArgumentException("选项码不存在: " + code));
 
+        // CR-042：作为车身颜色被有效车型车体图资源引用时禁止停用
+        if (vehicleBodyAssetRepository.existsByBodyColorOptionCode(code)) {
+            throw new VehicleBodyReferenceExistsException("OptionCode " + code + " 被车型车体图资源引用");
+        }
+
         optionCode.deactivate(modifyBy);
         optionCode = optionCodeRepository.save(optionCode, "DEACTIVATE");
         outboxService.publishOptionCodeDeactivatedEvent(optionCode);
@@ -137,6 +145,10 @@ public class OptionCodeAppService {
         if (variantBound || configurationBound) {
             throw new MdmBaseException(MdmErrorCode.HAS_CHILDREN_REFERENCE,
                     String.format("选项码 %s 已被 Variant 或 Configuration 绑定，删除被拒绝", code));
+        }
+        // CR-042：作为车身颜色被有效车型车体图资源引用时拒绝删除（812156）
+        if (vehicleBodyAssetRepository.existsByBodyColorOptionCode(code)) {
+            throw new VehicleBodyReferenceExistsException("OptionCode " + code + " 被车型车体图资源引用");
         }
 
         optionCode.delete(modifyBy);

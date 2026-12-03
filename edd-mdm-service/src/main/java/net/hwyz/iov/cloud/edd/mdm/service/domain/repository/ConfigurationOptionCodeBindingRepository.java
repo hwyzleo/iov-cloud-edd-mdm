@@ -21,6 +21,15 @@ public interface ConfigurationOptionCodeBindingRepository {
 
     List<ConfigurationOptionCodeBindingPo> findByConfigurationCode(String configurationCode);
 
+    /**
+     * 查询配置下指定选项族的有效选项码（去重，供车体图颜色解析使用）。
+     *
+     * @param configurationCode 配置 code
+     * @param optionFamilyCode  选项族 code
+     * @return 有效选项码列表
+     */
+    List<String> findOptionCodesByConfigurationCodeAndFamily(String configurationCode, String optionFamilyCode);
+
     List<String> findConfigurationCodesByOptionCodes(List<String> optionCodes, int size);
 
     /**

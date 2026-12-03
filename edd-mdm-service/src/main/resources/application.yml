@@ -12,6 +12,15 @@ iov:
 
 edd:
   mdm:
+    vehicle-body:
+      package:
+        # 整包大小上限，必须不大于 EDD-OSS 私有资源包单对象上限（默认 512 MiB）
+        max-size-bytes: ${EDD_MDM_VEHICLE_BODY_PACKAGE_MAX_SIZE_BYTES:67108864}
+        # EDD-OSS 私有资源包上传授权 TTL 秒数（默认 900，上限 3600）
+        upload-ttl-seconds: ${EDD_MDM_VEHICLE_BODY_PACKAGE_UPLOAD_TTL_SECONDS:900}
+        worker-enabled: ${EDD_MDM_VEHICLE_BODY_PACKAGE_WORKER_ENABLED:true}
+        worker-fixed-delay-ms: ${EDD_MDM_VEHICLE_BODY_PACKAGE_WORKER_FIXED_DELAY_MS:5000}
+        worker-batch-size: ${EDD_MDM_VEHICLE_BODY_PACKAGE_WORKER_BATCH_SIZE:5}
     kafka:
       topic-initialization:
         enabled: true

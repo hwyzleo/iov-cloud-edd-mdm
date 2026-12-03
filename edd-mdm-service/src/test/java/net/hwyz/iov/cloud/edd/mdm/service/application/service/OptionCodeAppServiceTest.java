@@ -15,6 +15,7 @@ import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.OptionFamilyS
 import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.ConfigurationOptionCodeBindingRepository;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.OptionCodeRepository;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.OptionFamilyRepository;
+import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.VehicleBodyAssetRepository;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.VariantOptionCodeBindingRepository;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.service.policy.OptionCodeCodePolicy;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,6 +50,8 @@ class OptionCodeAppServiceTest {
     @Mock
     private ConfigurationOptionCodeBindingRepository configurationOptionCodeBindingRepository;
     @Mock
+    private VehicleBodyAssetRepository vehicleBodyAssetRepository;
+    @Mock
     private OutboxService outboxService;
 
     private OptionCodeAppService optionCodeAppService;
@@ -60,6 +63,7 @@ class OptionCodeAppServiceTest {
                 optionFamilyRepository,
                 variantOptionCodeBindingRepository,
                 configurationOptionCodeBindingRepository,
+                vehicleBodyAssetRepository,
                 new OptionCodeCodePolicy(),
                 outboxService
         );

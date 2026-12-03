@@ -76,6 +76,21 @@ public class ConfigurationOptionCodeBindingRepositoryImpl implements Configurati
     }
 
     @Override
+    public List<String> findOptionCodesByConfigurationCodeAndFamily(String configurationCode,
+                                                                     String optionFamilyCode) {
+        LambdaQueryWrapper<ConfigurationOptionCodeBindingPo> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(ConfigurationOptionCodeBindingPo::getConfigurationCode, configurationCode);
+        wrapper.eq(ConfigurationOptionCodeBindingPo::getOptionFamilyCode, optionFamilyCode);
+        wrapper.eq(ConfigurationOptionCodeBindingPo::getRowValid, true);
+        wrapper.select(ConfigurationOptionCodeBindingPo::getOptionCodeCode);
+        return bindingMapper.selectList(wrapper).stream()
+                .map(ConfigurationOptionCodeBindingPo::getOptionCodeCode)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+    }
+
+    @Override
     public List<String> findConfigurationCodesByOptionCodes(List<String> optionCodes, int size) {
         return bindingMapper.findConfigurationCodesByOptionCodes(optionCodes, size);
     }
