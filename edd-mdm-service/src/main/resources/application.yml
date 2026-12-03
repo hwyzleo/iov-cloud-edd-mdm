@@ -22,6 +22,11 @@ edd:
         worker-fixed-delay-ms: ${EDD_MDM_VEHICLE_BODY_PACKAGE_WORKER_FIXED_DELAY_MS:5000}
         worker-batch-size: ${EDD_MDM_VEHICLE_BODY_PACKAGE_WORKER_BATCH_SIZE:5}
     kafka:
+      # 交给 FW-KAFKA 的 Topic Catalog 元参数（MdmKafkaTopicDefinitionProvider 读取）
+      topic-provisioning:
+        partitions: ${EDD_MDM_KAFKA_TOPIC_PARTITIONS:3}
+        replication-factor: ${EDD_MDM_KAFKA_TOPIC_REPLICAS:1}
+        cleanup-policy: ${EDD_MDM_KAFKA_TOPIC_CLEANUP_POLICY:delete}
       topic-initialization:
         enabled: true
         create-missing-producer-topics: true
