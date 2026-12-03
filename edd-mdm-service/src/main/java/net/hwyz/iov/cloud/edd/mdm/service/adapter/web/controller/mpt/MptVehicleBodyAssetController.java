@@ -12,6 +12,7 @@ import net.hwyz.iov.cloud.edd.mdm.service.application.dto.result.VehicleBodyAsse
 import net.hwyz.iov.cloud.edd.mdm.service.application.dto.result.VehicleBodyAssetHistoryDto;
 import net.hwyz.iov.cloud.edd.mdm.service.application.dto.result.VehicleBodyAssetPreviewDto;
 import net.hwyz.iov.cloud.edd.mdm.service.application.dto.result.VehicleBodyAssetUploadResultDto;
+import net.hwyz.iov.cloud.edd.mdm.service.application.dto.result.VehicleBodyOverlayScopeDto;
 import net.hwyz.iov.cloud.edd.mdm.service.application.service.VehicleBodyAssetAppService;
 import net.hwyz.iov.cloud.framework.common.bean.ApiResponse;
 import net.hwyz.iov.cloud.framework.security.annotation.RequiresPermissions;
@@ -123,6 +124,17 @@ public class MptVehicleBodyAssetController {
                 .height(request.getHeight())
                 .description(request.getDescription())
                 .build()));
+    }
+
+    /**
+     * 叠加层适用选装条件的可选范围（服务端白名单驱动）。
+     *
+     * @return 上限与可选选项族
+     */
+    @GetMapping("/overlay/scope")
+    @RequiresPermissions("mdm:product:vehicleBody:asset:list")
+    public ApiResponse<VehicleBodyOverlayScopeDto> overlayScope() {
+        return ApiResponse.ok(vehicleBodyAssetAppService.getOverlayScope());
     }
 
     /**

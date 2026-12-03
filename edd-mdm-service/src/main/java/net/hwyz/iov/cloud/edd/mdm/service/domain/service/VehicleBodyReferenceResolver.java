@@ -169,7 +169,8 @@ public class VehicleBodyReferenceResolver {
     /**
      * 校验 OVERLAY 适用选装条件中的 Option Code 引用（MDM-DSN-CR-043 §11.3）。
      * <p>
-     * 条件码必须存在、为 ACTIVE 且属于允许的外饰选项族白名单；任一不满足返回 812157。
+     * 条件码必须存在、为 ACTIVE 且属于允许的选项族白名单（不按 OF_EXT_ 前缀判定，
+     * 可包含附件等外观可见族，如 OF_ACC_SPARE_TIRE）；任一不满足返回 812157。
      *
      * @param optionCodes 条件码集合，可为空
      */
@@ -199,7 +200,7 @@ public class VehicleBodyReferenceResolver {
         }
         if (!missing.isEmpty() || !inactive.isEmpty() || !notAllowed.isEmpty()) {
             throw new VehicleBodyOverlayConditionInvalidException(
-                    "不存在=" + missing + ", 非ACTIVE=" + inactive + ", 非允许外饰族=" + notAllowed
+                    "不存在=" + missing + ", 非ACTIVE=" + inactive + ", 非白名单族=" + notAllowed
                             + ", 允许族=" + vehicleBodyOverlayProperties.getAllowedOptionFamilies());
         }
     }

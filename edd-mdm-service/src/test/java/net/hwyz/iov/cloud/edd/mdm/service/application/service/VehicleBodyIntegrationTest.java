@@ -159,6 +159,9 @@ class VehicleBodyIntegrationTest {
         insertOptionCode("OC_EXT_WHEEL_SILVER", "OF_EXT_WHEEL", "Silver Wheel");
         insertFamily("OF_EXT_TIRE", "Tire");
         insertOptionCode("OC_EXT_TIRE_21", "OF_EXT_TIRE", "21 inch Tire");
+        // CR-043 + 方案1：外挂备胎属于附件族（OF_ACC_*），通过白名单纳入外观叠加层条件
+        insertFamily("OF_ACC_SPARE_TIRE", "Spare Tire");
+        insertOptionCode("OC_ACC_SPARE_TIRE_EXTERNAL", "OF_ACC_SPARE_TIRE", "External Spare Tire");
     }
 
     @Test
@@ -306,6 +309,33 @@ class VehicleBodyIntegrationTest {
                 VehicleBodyOverlayCondition.restore(history.getAppliesToOptionCodes()).getOptionCodes(),
                 "历史快照必须冻结适用条件，保证审计可复算");
         assertEquals(black.getAppliesToHash(), history.getAppliesToHash());
+    }
+
+    @Test
+    @DisplayName("附件族备胎条件可落库并参与维度（白名单驱动，非前缀驱动）")
+    void overlayConditionAcceptsAccessorySpareTire() {
+        Long spareTireOverlayId = uploadOverlayWithCondition(List.of("OC_ACC_SPARE_TIRE_EXTERNAL"), 5);
+
+        VehicleBodyAssetPo po = vehicleBodyAssetMapper.selectById(spareTireOverlayId);
+        assertEquals(List.of("OC_ACC_SPARE_TIRE_EXTERNAL"),
+                VehicleBodyOverlayCondition.restore(po.getAppliesToOptionCodes()).getOptionCodes());
+        assertEquals(1, po.getAppliesToCount());
+
+        List<Long> filtered = vehicleBodyAssetAppService.listAssets(VehicleBodyAssetQuery.builder()
+                        .page(1).size(50).optionCode("OC_ACC_SPARE_TIRE_EXTERNAL").build())
+                .stream().map(VehicleBodyAssetDto::getId).toList();
+        assertEquals(List.of(spareTireOverlayId), filtered);
+    }
+
+    @Test
+    @DisplayName("叠加层可选范围下发服务端白名单（含 OF_ACC_SPARE_TIRE，不含车身颜色族）")
+    void overlayScopeExposesWhitelist() {
+        var scope = vehicleBodyAssetAppService.getOverlayScope();
+        assertTrue(scope.getFamilies().stream().anyMatch(item -> "OF_ACC_SPARE_TIRE".equals(item.getCode())),
+                "附件族备胎必须在可选范围内");
+        assertTrue(scope.getFamilies().stream().noneMatch(item -> "OF_EXT_BODY_COLOR".equals(item.getCode())),
+                "车身颜色族不得作为叠加层条件族");
+        assertEquals(5, scope.getMaxOptionCodes());
     }
 
     @Test
@@ -535,6 +565,10 @@ class VehicleBodyIntegrationTest {
     }
 
     private Long uploadConditionedOverlay(List<String> appliesToOptionCodes, int sortOrder) {
+        return uploadOverlayWithCondition(appliesToOptionCodes, sortOrder);
+    }
+
+    private Long uploadOverlayWithCondition(List<String> appliesToOptionCodes, int sortOrder) {
         String objectId = "OBJ-PENDING-" + System.nanoTime();
         when(vehicleBodyImageGateway.generateUpload(anyString(), anyString(), anyLong()))
                 .thenReturn(ticket(objectId, "KEY-" + objectId, "image/png"));

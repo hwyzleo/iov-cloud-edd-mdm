@@ -248,6 +248,15 @@ class VehicleBodyReferenceResolverTest {
     }
 
     @Test
+    @DisplayName("附件族（OF_ACC_SPARE_TIRE）在白名单内时可通过条件校验，不再按 OF_EXT_ 前缀判定")
+    void overlayConditionAcceptsAccessoryFamilyInWhitelist() {
+        when(optionCodeRepository.findByCodes(List.of("OC_ACC_SPARE_TIRE_EXTERNAL")))
+                .thenReturn(List.of(optionCode("OC_ACC_SPARE_TIRE_EXTERNAL", "OF_ACC_SPARE_TIRE",
+                        OptionCodeStatus.ACTIVE)));
+        resolver.validateOverlayConditions(List.of("OC_ACC_SPARE_TIRE_EXTERNAL"));
+    }
+
+    @Test
     @DisplayName("选项族白名单可配置：只允许 OF_EXT_LIGHTING 时轮毂码被拒")
     void overlayFamilyWhitelistIsConfigurable() {
         VehicleBodyOverlayProperties custom = new VehicleBodyOverlayProperties();

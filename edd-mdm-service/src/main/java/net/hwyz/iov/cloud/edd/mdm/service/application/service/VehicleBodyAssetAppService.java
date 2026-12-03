@@ -11,6 +11,8 @@ import net.hwyz.iov.cloud.edd.mdm.service.application.dto.result.VehicleBodyAsse
 import net.hwyz.iov.cloud.edd.mdm.service.application.dto.result.VehicleBodyAssetHistoryDto;
 import net.hwyz.iov.cloud.edd.mdm.service.application.dto.result.VehicleBodyAssetPreviewDto;
 import net.hwyz.iov.cloud.edd.mdm.service.application.dto.result.VehicleBodyAssetUploadResultDto;
+import net.hwyz.iov.cloud.edd.mdm.service.application.dto.result.VehicleBodyOverlayFamilyDto;
+import net.hwyz.iov.cloud.edd.mdm.service.application.dto.result.VehicleBodyOverlayScopeDto;
 import net.hwyz.iov.cloud.edd.mdm.service.application.port.gateway.VehicleBodyImageGateway;
 import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyAssetDimensionConflictException;
 import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyAssetHistoryNotExistException;
@@ -18,19 +20,23 @@ import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyAssetNotEx
 import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyAssetStateInvalidException;
 import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyStateOrRoleInvalidException;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.aggregate.VehicleBodyAsset;
+import net.hwyz.iov.cloud.edd.mdm.service.domain.model.aggregate.OptionFamily;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyAssetRole;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyDimensions;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyImageUploadTicket;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyOverlayCondition;
+import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.OptionFamilyStatus;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyState;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyViewCode;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.VehicleBodyAssetRepository;
+import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.OptionFamilyRepository;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.service.VehicleBodyReferenceResolver;
 import net.hwyz.iov.cloud.edd.mdm.service.infrastructure.config.VehicleBodyOverlayProperties;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -51,6 +57,7 @@ public class VehicleBodyAssetAppService {
     private final VehicleBodyImageGateway vehicleBodyImageGateway;
     private final VehicleBodyReferenceResolver vehicleBodyReferenceResolver;
     private final VehicleBodyOverlayProperties vehicleBodyOverlayProperties;
+    private final OptionFamilyRepository optionFamilyRepository;
     private final VehicleBodyOperatorResolver vehicleBodyOperatorResolver;
 
     /**
@@ -86,6 +93,43 @@ public class VehicleBodyAssetAppService {
                 .httpMethod(ticket.getHttpMethod())
                 .contentType(ticket.getContentType())
                 .expiresAt(ticket.getExpiresAt())
+                .build();
+    }
+
+    /**
+     * 叠加层适用选装条件的可选范围（MDM-DSN-CR-043 §11.3、§11.6）。
+     * <p>
+     * 选项族候选完全由服务端白名单决定（可包含附件族，如 OF_ACC_SPARE_TIRE），
+     * 与校验逻辑共用同一份配置，前端不再按 OF_EXT_ 前缀推断；白名单中不存在或非 ACTIVE 的族不下发。
+     *
+     * @return 上限与可选族
+     */
+    public VehicleBodyOverlayScopeDto getOverlayScope() {
+        List<VehicleBodyOverlayFamilyDto> families = new ArrayList<>();
+        List<String> configured = vehicleBodyOverlayProperties.getAllowedOptionFamilies() == null
+                ? List.of() : vehicleBodyOverlayProperties.getAllowedOptionFamilies();
+        for (String familyCode : configured) {
+            if (familyCode == null || familyCode.isBlank()) {
+                continue;
+            }
+            OptionFamily optionFamily = optionFamilyRepository.findByCode(familyCode.trim()).orElse(null);
+            if (optionFamily == null) {
+                log.warn("叠加层白名单选项族不存在，已跳过下发: {}", familyCode);
+                continue;
+            }
+            if (optionFamily.getStatus() != OptionFamilyStatus.ACTIVE) {
+                log.warn("叠加层白名单选项族非 ACTIVE，已跳过下发: {} ({})", familyCode, optionFamily.getStatus());
+                continue;
+            }
+            families.add(VehicleBodyOverlayFamilyDto.builder()
+                    .code(optionFamily.getCode())
+                    .name(optionFamily.getName())
+                    .nameLocal(optionFamily.getNameLocal())
+                    .build());
+        }
+        return VehicleBodyOverlayScopeDto.builder()
+                .maxOptionCodes(vehicleBodyOverlayProperties.getMaxOptionCodes())
+                .families(families)
                 .build();
     }
 

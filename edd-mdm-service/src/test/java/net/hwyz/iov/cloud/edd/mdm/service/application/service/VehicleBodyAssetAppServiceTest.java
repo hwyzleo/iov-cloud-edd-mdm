@@ -13,8 +13,10 @@ import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyOssUnavail
 import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyOverlayConditionConflictException;
 import net.hwyz.iov.cloud.edd.mdm.service.common.exception.VehicleBodyStateOrRoleInvalidException;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.aggregate.VehicleBodyAsset;
+import net.hwyz.iov.cloud.edd.mdm.service.domain.model.aggregate.OptionFamily;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyAssetRole;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyAssetStatus;
+import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.OptionFamilyStatus;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyDimensions;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyImageObject;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyImageUploadTicket;
@@ -22,6 +24,7 @@ import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyOv
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyState;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.VehicleBodyViewCode;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.VehicleBodyAssetRepository;
+import net.hwyz.iov.cloud.edd.mdm.service.domain.repository.OptionFamilyRepository;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.service.VehicleBodyReferenceResolver;
 import net.hwyz.iov.cloud.edd.mdm.service.infrastructure.config.VehicleBodyOverlayProperties;
 import org.junit.jupiter.api.BeforeEach;
@@ -69,13 +72,15 @@ class VehicleBodyAssetAppServiceTest {
     private VehicleBodyImageGateway vehicleBodyImageGateway;
     @Mock
     private VehicleBodyReferenceResolver vehicleBodyReferenceResolver;
+    @Mock
+    private OptionFamilyRepository optionFamilyRepository;
 
     private VehicleBodyAssetAppService appService;
 
     @BeforeEach
     void setUp() {
         appService = new VehicleBodyAssetAppService(vehicleBodyAssetRepository, vehicleBodyImageGateway,
-                vehicleBodyReferenceResolver, new VehicleBodyOverlayProperties(),
+                vehicleBodyReferenceResolver, new VehicleBodyOverlayProperties(), optionFamilyRepository,
                 new VehicleBodyOperatorResolver());
     }
 
@@ -295,6 +300,31 @@ class VehicleBodyAssetAppServiceTest {
         assertNull(asset.getAppliesToOptionCodes());
         assertEquals(0, asset.getAppliesToCount());
         assertNotEquals(condition.getHash(), asset.getAppliesToHash());
+    }
+
+    @Test
+    @DisplayName("叠加层可选范围由服务端白名单下发：附件族 OF_ACC_SPARE_TIRE 同样可下发，非 ACTIVE/不存在则跳过")
+    void overlayScopeFollowsServerWhitelist() {
+        when(optionFamilyRepository.findByCode("OF_EXT_WHEEL"))
+                .thenReturn(Optional.of(OptionFamily.builder().code("OF_EXT_WHEEL").name("Wheel")
+                        .nameLocal("轮毂").status(OptionFamilyStatus.ACTIVE).build()));
+        when(optionFamilyRepository.findByCode("OF_ACC_SPARE_TIRE"))
+                .thenReturn(Optional.of(OptionFamily.builder().code("OF_ACC_SPARE_TIRE").name("Spare Tire")
+                        .nameLocal("备胎").status(OptionFamilyStatus.ACTIVE).build()));
+        when(optionFamilyRepository.findByCode("OF_EXT_TIRE"))
+                .thenReturn(Optional.of(OptionFamily.builder().code("OF_EXT_TIRE").name("Tire")
+                        .nameLocal("轮胎").status(OptionFamilyStatus.INACTIVE).build()));
+        when(optionFamilyRepository.findByCode("OF_EXT_LIGHTING")).thenReturn(Optional.empty());
+        when(optionFamilyRepository.findByCode("OF_EXT_TWO_TONE_BODY")).thenReturn(Optional.empty());
+        when(optionFamilyRepository.findByCode("OF_EXT_CALIPER_COLOR")).thenReturn(Optional.empty());
+        when(optionFamilyRepository.findByCode("OF_EXT_STYLE_PACKAGE")).thenReturn(Optional.empty());
+
+        var scope = appService.getOverlayScope();
+
+        assertEquals(5, scope.getMaxOptionCodes());
+        assertEquals(java.util.List.of("OF_EXT_WHEEL", "OF_ACC_SPARE_TIRE"),
+                scope.getFamilies().stream().map(item -> item.getCode()).toList());
+        assertEquals("备胎", scope.getFamilies().get(1).getNameLocal());
     }
 
     private VehicleBodyAssetUploadCmd uploadCmd() {

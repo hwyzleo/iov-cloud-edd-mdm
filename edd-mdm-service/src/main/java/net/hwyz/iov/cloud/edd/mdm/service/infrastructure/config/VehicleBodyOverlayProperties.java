@@ -26,7 +26,7 @@ public class VehicleBodyOverlayProperties {
     private int maxOptionCodes = 5;
 
     /**
-     * 允许作为适用条件的外饰选项族白名单
+     * 允许作为适用条件的选项族白名单（不再按 OF_EXT_ 前缀判定，可包含附件等外观可见族）
      */
     private List<String> allowedOptionFamilies = new ArrayList<>(List.of(
             "OF_EXT_WHEEL",
@@ -34,7 +34,8 @@ public class VehicleBodyOverlayProperties {
             "OF_EXT_CALIPER_COLOR",
             "OF_EXT_TIRE",
             "OF_EXT_STYLE_PACKAGE",
-            "OF_EXT_LIGHTING"));
+            "OF_EXT_LIGHTING",
+            "OF_ACC_SPARE_TIRE"));
 
     /**
      * 判断选项族是否允许作为适用条件。

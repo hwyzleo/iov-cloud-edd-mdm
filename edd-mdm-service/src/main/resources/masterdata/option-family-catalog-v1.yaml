@@ -294,6 +294,12 @@ optionFamilies:
     category: ACCESSORY
     activationCondition: SUV/旅行车型
   - tier: CONDITIONAL
+    code: OF_ACC_SPARE_TIRE
+    name: Spare Tire
+    nameLocal: 备胎
+    category: ACCESSORY
+    activationCondition: 外挂式备胎/备胎背包等可见外观差异
+  - tier: CONDITIONAL
     code: OF_ACC_CARGO_PACKAGE
     name: Cargo Package
     nameLocal: 行李厢附件包

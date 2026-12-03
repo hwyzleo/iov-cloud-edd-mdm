@@ -3,6 +3,7 @@ package net.hwyz.iov.cloud.edd.mdm.service.infrastructure.config;
 import net.hwyz.iov.cloud.edd.mdm.service.common.exception.OptionFamilyCategoryPrefixMismatchException;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.catalog.OptionFamilyCatalogEntry;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.model.catalog.OptionFamilyCatalogTier;
+import net.hwyz.iov.cloud.edd.mdm.service.domain.model.valueobject.OptionFamilyCategory;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.service.policy.OptionFamilyCodePolicy;
 import net.hwyz.iov.cloud.edd.mdm.service.domain.service.policy.OptionFamilyNamePolicy;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,14 +37,25 @@ class OptionFamilyCatalogLoaderTest {
     class RealCatalogTests {
 
         @Test
-        @DisplayName("目录资源加载成功且条目数正确（Core 22 + Conditional 34）")
+        @DisplayName("目录资源加载成功且条目数正确（Core 22 + Conditional 35）")
         void loadRealCatalog() {
             List<OptionFamilyCatalogEntry> entries = loader.load();
             long coreCount = entries.stream().filter(e -> e.getTier() == OptionFamilyCatalogTier.CORE).count();
             long conditionalCount = entries.stream().filter(e -> e.getTier() == OptionFamilyCatalogTier.CONDITIONAL).count();
             assertEquals(22, coreCount);
-            assertEquals(34, conditionalCount);
-            assertEquals(56, entries.size());
+            assertEquals(35, conditionalCount);
+            assertEquals(57, entries.size());
+        }
+
+        @Test
+        @DisplayName("外挂备胎族 OF_ACC_SPARE_TIRE 已在目录中（CR-035 目录项 / CR-043 白名单依赖）")
+        void spareTireFamilyPresent() {
+            List<OptionFamilyCatalogEntry> entries = loader.load();
+            OptionFamilyCatalogEntry spareTire = entries.stream()
+                    .filter(e -> "OF_ACC_SPARE_TIRE".equals(e.getCode()))
+                    .findFirst().orElseThrow();
+            assertEquals(OptionFamilyCatalogTier.CONDITIONAL, spareTire.getTier());
+            assertEquals(OptionFamilyCategory.ACCESSORY, spareTire.getCategory());
         }
 
         @Test

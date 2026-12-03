@@ -64,7 +64,7 @@ public enum MdmErrorCode implements ErrorCode {
 
     // Product子域 - 车型 2D 车体图 OVERLAY 外饰选装适用条件 (812157-812158，CR-043)
     VEHICLE_BODY_OVERLAY_CONDITION_INVALID("812157",
-            "叠加层适用选装条件非法：含空白/重复 Option Code、数量超过上限、引用的 Option Code 不存在、非 ACTIVE 或不属于允许的外饰选项族"),
+            "叠加层适用选装条件非法：含空白/重复 Option Code、数量超过上限、引用的 Option Code 不存在、非 ACTIVE 或不属于允许的选项族白名单"),
     VEHICLE_BODY_OVERLAY_CONDITION_CONFLICT("812158",
             "叠加层适用选装条件冲突：FULL_IMAGE 不得携带条件，或同族互斥图层排序相同无法判定"),
 
