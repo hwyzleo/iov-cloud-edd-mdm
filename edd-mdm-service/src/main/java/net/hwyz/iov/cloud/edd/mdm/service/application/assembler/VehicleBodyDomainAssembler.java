@@ -1,5 +1,7 @@
 package net.hwyz.iov.cloud.edd.mdm.service.application.assembler;
 
+import net.hwyz.iov.cloud.edd.mdm.service.application.dto.result.MobileVehicleBodyAssetDto;
+import net.hwyz.iov.cloud.edd.mdm.service.application.dto.result.MobileVehicleBodyRenderDto;
 import net.hwyz.iov.cloud.edd.mdm.service.application.dto.result.VehicleBodyAssetDto;
 import net.hwyz.iov.cloud.edd.mdm.service.application.dto.result.VehicleBodyAssetHistoryDto;
 import net.hwyz.iov.cloud.edd.mdm.service.application.dto.result.VehicleBodyAssetPreviewDto;
@@ -215,6 +217,68 @@ public final class VehicleBodyDomainAssembler {
                 .publishedAt(vehicleBodyPackage.getPublishedAt())
                 .downloadUrl(downloadUrl)
                 .downloadExpiresAt(expiresAt)
+                .build();
+    }
+
+    /**
+     * 资源包聚合与整包下载地址组装移动端渲染结果（MDM-DSN-CR-044 §2.1）。
+     * <p>
+     * 逐图渲染项全部取自发布事务冻结的快照项：imageUrl 使用快照冻结的图片公有读地址，
+     * sha256 使用打包时实际计算的逐文件摘要，保证与离线包内图片一致。
+     *
+     * @param vehicleBodyPackage   READY 资源包聚合（含快照项）
+     * @param downloadUrl          整包短期下载地址
+     * @param downloadExpiresAt    下载地址过期时间
+     * @param manifestSchemaVersion manifest schema 版本
+     * @return 移动端渲染结果
+     */
+    public static MobileVehicleBodyRenderDto toMobileRender(VehicleBodyPackage vehicleBodyPackage,
+                                                            String downloadUrl, Long downloadExpiresAt,
+                                                            Integer manifestSchemaVersion) {
+        if (vehicleBodyPackage == null) {
+            return null;
+        }
+        List<MobileVehicleBodyAssetDto> assets = vehicleBodyPackage.getItems() == null
+                ? List.of()
+                : vehicleBodyPackage.getItems().stream()
+                .map(VehicleBodyDomainAssembler::toMobileAssetDto)
+                .toList();
+        return MobileVehicleBodyRenderDto.builder()
+                .packageId(vehicleBodyPackage.getPackageId())
+                .packageVersion(vehicleBodyPackage.getPackageVersion())
+                .sha256(vehicleBodyPackage.getSha256())
+                .manifestSha256(vehicleBodyPackage.getManifestSha256())
+                .downloadUrl(downloadUrl)
+                .downloadExpiresAt(downloadExpiresAt)
+                .manifestSchemaVersion(manifestSchemaVersion)
+                .assets(assets)
+                .build();
+    }
+
+    /**
+     * 快照项转移动端逐图渲染项；仅保留渲染字段，不下发包内路径与源对象内部标识。
+     *
+     * @param item 快照项
+     * @return 逐图渲染项
+     */
+    public static MobileVehicleBodyAssetDto toMobileAssetDto(VehicleBodyPackageItem item) {
+        if (item == null) {
+            return null;
+        }
+        return MobileVehicleBodyAssetDto.builder()
+                .assetId(item.getAssetId())
+                .assetVersion(item.getAssetVersion())
+                .variantCode(item.getVariantCode())
+                .viewCode(nameOf(item.getViewCode()))
+                .stateCode(nameOf(item.getStateCode()))
+                .assetRole(nameOf(item.getAssetRole()))
+                .sortOrder(item.getSortOrder())
+                .appliesTo(appliesToOf(item.getAppliesToOptionCodes()))
+                .width(item.getWidth())
+                .height(item.getHeight())
+                .sizeBytes(item.getSizeBytes())
+                .sha256(item.getFileSha256())
+                .imageUrl(item.getSourceAccessUrl())
                 .build();
     }
 
